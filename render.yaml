@@ -1,0 +1,28 @@
+services:
+  - type: web
+    name: crimson-holdem-server
+    runtime: node
+    plan: free
+    autoDeploy: true
+    healthCheckPath: /health
+    buildCommand: npm ci --include=dev && npm run build -w @crimson-holdem/shared && npm run build -w @crimson-holdem/server
+    startCommand: npm run start -w @crimson-holdem/server
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: CLIENT_ORIGIN
+        sync: false
+
+  - type: web
+    name: crimson-holdem-client
+    runtime: static
+    autoDeploy: true
+    buildCommand: npm ci --include=dev && npm run build -w @crimson-holdem/shared && npm run build -w @crimson-holdem/client
+    staticPublishPath: client/dist
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: VITE_SERVER_URL
+        sync: false
