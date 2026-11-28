@@ -12,6 +12,12 @@ export interface TableActionEffect {
   key: number;
 }
 
+export interface TableActionToast {
+  text: string;
+  className: string;
+  key: number;
+}
+
 interface CenterTableProps {
   communityCards: Card[];
   potEnergy: number;
@@ -23,7 +29,7 @@ interface CenterTableProps {
   onSelectCommunityCard?: (index: number) => void;
   activeVfxClass?: ClassId | null;
   vfxKey?: number;
-  tableCallout?: { text: string; key: number } | null;
+  actionToast?: TableActionToast | null;
   tableEffect?: TableActionEffect | null;
   isAllInRunout?: boolean;
 }
@@ -56,7 +62,7 @@ export function CenterTable({
   onSelectCommunityCard,
   activeVfxClass = null,
   vfxKey = 0,
-  tableCallout = null,
+  actionToast = null,
   tableEffect = null,
   isAllInRunout = false,
 }: CenterTableProps) {
@@ -68,7 +74,21 @@ export function CenterTable({
   const chipArcCount = tableEffect?.type === 'raise' ? 4 : 2;
 
   return (
-    <div className="relative flex flex-col items-center justify-center gap-2 sm:gap-2.5 px-2 py-1">
+    <div className="relative flex flex-col items-center justify-center gap-1.5 sm:gap-2 px-2 py-1">
+      {/* Dedicated Safe-Zone Action Toast on green felt: strictly below opponent BET row and above POT chips */}
+      <div className="pointer-events-none relative z-30 mt-2 sm:mt-2 flex min-h-[22px] sm:min-h-[28px] w-full items-center justify-center">
+        {actionToast && (
+          <div
+            key={`action-toast-${actionToast.key}`}
+            role="status"
+            aria-live="polite"
+            className={`border-2 px-2.5 py-0.5 sm:px-3.5 sm:py-1 font-pixel-title text-[8px] sm:text-[11px] tracking-wider whitespace-nowrap max-w-[90vw] sm:max-w-[520px] truncate shadow-[0_3px_0_#000] animate-showdown-card-in ${actionToast.className}`}
+          >
+            <span className="pixel-text-outline">{actionToast.text}</span>
+          </div>
+        )}
+      </div>
+
       {/* Pot Chip Cluster directly above Community Cards + Dark-Outlined POT Label */}
       <div className="flex flex-col items-center">
         <img
@@ -212,47 +232,6 @@ export function CenterTable({
                 />
               );
             })}
-
-          {/* Crisp Framed Action Callout Badge — perched cleanly above POT on mobile so it never covers POT or cards */}
-          {tableEffect.callout && (
-            <div
-              className="absolute left-1/2 -top-6 sm:top-[44%] z-40 whitespace-nowrap border-[3px] border-[#090B12] px-2.5 py-0.5 sm:px-3 sm:py-1 font-pixel-title text-[9px] sm:text-sm tracking-wider shadow-[0_4px_0_#000] animate-callout-badge"
-              style={{
-                backgroundColor:
-                  tableEffect.type === 'raise'
-                    ? '#6B3F09'
-                    : tableEffect.type === 'call'
-                      ? '#123C26'
-                      : tableEffect.type === 'fold'
-                        ? '#4A121C'
-                        : effectTheme?.badgeBg ?? '#2E104E',
-                color:
-                  tableEffect.type === 'raise'
-                    ? '#FFE45E'
-                    : tableEffect.type === 'call'
-                      ? '#86EFAC'
-                      : tableEffect.type === 'fold'
-                        ? '#FCA5A5'
-                        : effectTheme?.accentText ?? '#E9D5FF',
-                boxShadow:
-                  tableEffect.type === 'skill' && effectTheme
-                    ? `0 0 18px ${effectTheme.glowColor}, 0 4px 0 #000`
-                    : '0 4px 0 #000',
-              }}
-            >
-              <span className="pixel-text-outline">{tableEffect.callout}</span>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* Floating Center Table Skill / Effect Callout */}
-      {tableCallout && (!tableEffect || tableEffect.callout !== tableCallout.text) && (
-        <div
-          key={`callout-${tableCallout.key}`}
-          className="pointer-events-none absolute left-1/2 -top-6 sm:top-1/2 z-40 border-[3px] border-[#090B12] bg-[#2D1048]/95 px-2.5 py-0.5 sm:px-3 sm:py-1 font-pixel-title text-[10px] sm:text-base text-[#F5D0FE] whitespace-nowrap shadow-[0_0_18px_rgba(192,132,252,0.85),0_4px_0_#000] animate-callout-badge"
-        >
-          <span className="pixel-text-outline">{tableCallout.text}</span>
         </div>
       )}
 

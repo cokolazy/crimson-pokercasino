@@ -63,24 +63,24 @@ export function OpponentPanel({
         : 'rotate-0';
 
   const hasStatusIcons = player.armor > 0 || player.burnDamage > 0 || hasSkillCd;
+  const combatFloat = floatingText && floatingText.tone !== 'status' ? floatingText : null;
+  const actionBadge = floatingText && floatingText.tone === 'status' ? floatingText : null;
 
   return (
     <div className="relative min-w-0 w-full sm:flex-1 sm:max-w-[340px] flex flex-col items-center gap-0.5 sm:gap-2">
-      {/* Floating Damage / Heal / Status / ELIMINATED Callout */}
-      {floatingText && (
+      {/* Floating Damage / Heal / ELIMINATED Callout (never used for action status badges) */}
+      {combatFloat && (
         <div
-          key={`opp-float-${floatingText.key}`}
-          className={`pointer-events-none absolute left-1/2 top-1 z-50 font-pixel-title whitespace-nowrap animate-float-damage ${
-            floatingText.tone === 'eliminated'
+          key={`opp-float-${combatFloat.key}`}
+          className={`pointer-events-none absolute left-1/2 -top-2 z-50 font-pixel-title whitespace-nowrap animate-float-damage ${
+            combatFloat.tone === 'eliminated'
               ? 'bg-[#991B1B] border-[3px] border-[#090B12] px-2.5 py-0.5 text-[10px] sm:text-xs text-[#FFF5F5] shadow-[0_3px_0_#000]'
-              : floatingText.tone === 'damage'
+              : combatFloat.tone === 'damage'
                 ? 'pixel-text-outline text-xs sm:text-base text-[#FF4D4D] drop-shadow-[0_0_8px_rgba(255,77,77,0.75)]'
-                : floatingText.tone === 'heal'
-                  ? 'pixel-text-outline text-xs sm:text-base text-[#4ADE80] drop-shadow-[0_0_8px_rgba(74,222,128,0.75)]'
-                  : 'bg-[#2D1048]/95 border-2 border-[#C084FC] px-2 py-0.5 text-[10px] sm:text-xs text-[#F5D0FE] shadow-[0_3px_0_#000]'
+                : 'pixel-text-outline text-xs sm:text-base text-[#4ADE80] drop-shadow-[0_0_8px_rgba(74,222,128,0.75)]'
           }`}
         >
-          {floatingText.text}
+          {combatFloat.text}
         </div>
       )}
 
@@ -389,27 +389,43 @@ export function OpponentPanel({
             </div>
           </div>
 
-          {player.currentBet > 0 && !isFolded && (
-            <div className="flex items-center gap-0.5 sm:gap-1.5 bg-[#141724]/95 border-[2px] sm:border-[3px] border-[#0A0C12] px-1 sm:px-2.5 py-0.5 sm:py-1 shadow-[inset_0_1px_0_#313A54,0_2px_0_#000] shrink-0">
-              <img
-                src="/assets/ui/chip_stack.png"
-                alt="Bet Chips"
-                draggable={false}
-                className="w-3 h-2.5 sm:w-7 sm:h-6 pixelated drop-shadow-[0_1px_0_#000]"
-              />
-              <span
-                className={`pixel-text-outline font-pixel-title font-bold text-[#F8F9FA] whitespace-nowrap ${
-                  compactMobile ? 'text-[7px]' : 'text-[8px]'
-                } sm:text-xs`}
-              >
-                {isAllIn ? (
-                  <span className="text-[#FF6B6B]">ALL-IN {player.currentBet}</span>
-                ) : (
-                  <>
-                    BET: <span className="text-[#FFE45E] sm:text-sm">{player.currentBet}</span>
-                  </>
-                )}
-              </span>
+          {/* Dedicated Bottom Slot inline with BET: shows current bet & last action badge cleanly without overlapping HUD */}
+          {((player.currentBet > 0 && !isFolded) || actionBadge) && (
+            <div className="flex flex-wrap items-center justify-center gap-1 max-w-full">
+              {player.currentBet > 0 && !isFolded && (
+                <div className="flex items-center gap-0.5 sm:gap-1.5 bg-[#141724]/95 border-[2px] sm:border-[3px] border-[#0A0C12] px-1 sm:px-2.5 py-0.5 sm:py-1 shadow-[inset_0_1px_0_#313A54,0_2px_0_#000] shrink-0">
+                  <img
+                    src="/assets/ui/chip_stack.png"
+                    alt="Bet Chips"
+                    draggable={false}
+                    className="w-3 h-2.5 sm:w-7 sm:h-6 pixelated drop-shadow-[0_1px_0_#000]"
+                  />
+                  <span
+                    className={`pixel-text-outline font-pixel-title font-bold text-[#F8F9FA] whitespace-nowrap ${
+                      compactMobile ? 'text-[7px]' : 'text-[8px]'
+                    } sm:text-xs`}
+                  >
+                    {isAllIn ? (
+                      <span className="text-[#FF6B6B]">ALL-IN {player.currentBet}</span>
+                    ) : (
+                      <>
+                        BET: <span className="text-[#FFE45E] sm:text-sm">{player.currentBet}</span>
+                      </>
+                    )}
+                  </span>
+                </div>
+              )}
+
+              {actionBadge && (
+                <span
+                  key={`opp-act-${actionBadge.key}`}
+                  className={`pointer-events-none bg-[#231438]/95 border-2 border-[#C084FC] px-1.5 sm:px-2 py-0.5 font-pixel-title text-[#F5D0FE] leading-none whitespace-nowrap shadow-[0_2px_0_#000] animate-showdown-card-in ${
+                    compactMobile ? 'text-[6px]' : 'text-[7px]'
+                  } sm:text-[9px]`}
+                >
+                  {actionBadge.text}
+                </span>
+              )}
             </div>
           )}
         </div>

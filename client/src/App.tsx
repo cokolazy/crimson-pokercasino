@@ -1206,19 +1206,7 @@ export function App() {
             />
           </div>
 
-          {/* 1-Line Mini Action Toast / Log at top of table (visible on both mobile & desktop, never covers cards or HUD) */}
-          {actionToast && !victoryFinisher && !allInCutscene && !roundStartCutscene && !skillCutscene && (
-            <div
-              key={`action-toast-${actionToast.key}`}
-              role="status"
-              aria-live="polite"
-              className={`pointer-events-none absolute left-1/2 top-1.5 sm:top-3 z-40 -translate-x-1/2 border-2 px-2.5 py-0.5 sm:px-3.5 sm:py-1 font-pixel-title text-[8px] sm:text-[11px] tracking-wider whitespace-nowrap max-w-[92vw] sm:max-w-[540px] truncate shadow-[0_3px_0_#000] animate-showdown-card-in ${ACTION_TOAST_STYLE[actionToast.tone]}`}
-            >
-              <span className="pixel-text-outline">{actionToast.text}</span>
-            </div>
-          )}
-
-          <div className="relative z-10 flex items-center justify-center pt-6 pb-8 sm:pt-16 sm:pb-14">
+          <div className="relative z-10 flex items-center justify-center pt-5 pb-8 sm:pt-14 sm:pb-14">
             <CenterTable
               communityCards={roomState.communityCards}
               potEnergy={roomState.potEnergy}
@@ -1230,6 +1218,19 @@ export function App() {
               onSelectCommunityCard={handleSelectCommunityCard}
               activeVfxClass={activeVfxClass}
               vfxKey={vfxKey}
+              actionToast={
+                actionToast &&
+                !victoryFinisher &&
+                !allInCutscene &&
+                !roundStartCutscene &&
+                !skillCutscene
+                  ? {
+                      text: actionToast.text,
+                      className: ACTION_TOAST_STYLE[actionToast.tone],
+                      key: actionToast.key,
+                    }
+                  : null
+              }
               tableEffect={tableEffect}
               isAllInRunout={Boolean(roomState.isAllInRunout)}
             />
