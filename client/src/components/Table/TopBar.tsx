@@ -5,7 +5,19 @@ import {
   type ClassId,
   type GamePhase,
 } from '@crimson-holdem/shared';
-import { soundManager } from '../../utils/soundManager';
+import { soundManager, type ActionSfxType } from '../../utils/soundManager';
+
+const SFX_PREVIEW_ACTIONS: ReadonlyArray<{
+  id: ActionSfxType;
+  label: string;
+  btnClass: string;
+}> = [
+  { id: 'fold', label: 'FOLD', btnClass: 'bg-[#7A202B] text-[#FECACA]' },
+  { id: 'check', label: 'CHECK', btnClass: 'bg-[#463626] text-[#FDE68A]' },
+  { id: 'call', label: 'CALL', btnClass: 'bg-[#265638] text-[#BBF7D0]' },
+  { id: 'raise', label: 'RAISE', btnClass: 'bg-[#8C5F1B] text-[#FEF08A]' },
+  { id: 'skill', label: 'SKILL', btnClass: 'bg-[#176480] text-[#CFFAFE]' },
+];
 
 interface TopBarProps {
   phase: GamePhase;
@@ -64,7 +76,24 @@ export function TopBar({
   const [showGuide, setShowGuide] = useState(false);
   const [showDevMenu, setShowDevMenu] = useState(false);
   const [showAudioPopover, setShowAudioPopover] = useState(false);
+  const [activePreviewSfx, setActivePreviewSfx] = useState<ActionSfxType | null>(null);
   const audioMenuRef = useRef<HTMLDivElement | null>(null);
+  const previewTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (previewTimerRef.current) window.clearTimeout(previewTimerRef.current);
+    };
+  }, []);
+
+  const handlePreviewActionSfx = (action: ActionSfxType) => {
+    if (previewTimerRef.current) window.clearTimeout(previewTimerRef.current);
+    setActivePreviewSfx(action);
+    soundManager.playAction(action, { volume: 0.9 });
+    previewTimerRef.current = window.setTimeout(() => {
+      setActivePreviewSfx((cur) => (cur === action ? null : cur));
+    }, 320);
+  };
 
   useEffect(() => {
     if (!showAudioPopover) return;
@@ -186,7 +215,7 @@ export function TopBar({
             </button>
 
             {showAudioPopover && (
-              <div className="absolute right-0 top-full mt-2 z-50 w-64 max-w-[calc(100vw-1rem)] pixel-panel p-3.5 text-[#F8F9FA] shadow-[0_12px_28px_rgba(0,0,0,0.85)]">
+              <div className="absolute right-0 top-full mt-2 z-50 w-72 max-w-[calc(100vw-1rem)] pixel-panel p-3.5 text-[#F8F9FA] shadow-[0_12px_28px_rgba(0,0,0,0.85)]">
                 <div className="flex items-center justify-between border-b-2 border-[#323A52] pb-2 mb-3">
                   <span className="font-pixel-title text-[9px] sm:text-[10px] text-[#FFE45E] tracking-wider">
                     AUDIO SETTINGS
@@ -252,7 +281,7 @@ export function TopBar({
                     onChange={(e) => onChangeSfxVolume(Number(e.target.value) / 100)}
                     onPointerUp={() => {
                       if (!muted && sfxVolume > 0) {
-                        soundManager.play('chip_clink', { volume: 0.7 });
+                        soundManager.playAction('call', { volume: 0.8 });
                       }
                     }}
                     className="pixel-slider"
@@ -260,6 +289,36 @@ export function TopBar({
                       background: `linear-gradient(90deg, #2F7A46 0%, #4ADE80 ${sfxPct}%, #0D101A ${sfxPct}%, #0D101A 100%)`,
                     }}
                   />
+                </div>
+
+                {/* Action SFX Preview Buttons (Fold / Check / Call / Raise / Skill) */}
+                <div className="mb-3.5 border-t border-[#2A3248] pt-2.5">
+                  <div className="flex items-center justify-between mb-1.5">
+                    <span className="font-pixel-title text-[8px] text-[#FFE45E] tracking-wider">
+                      PREVIEW SFX AKSI
+                    </span>
+                    {(muted || sfxVolume <= 0) && (
+                      <span className="font-pixel-ui text-[9px] text-[#FCA5A5]">
+                        {muted ? 'MUTED' : 'SFX 0%'}
+                      </span>
+                    )}
+                  </div>
+                  <div className="grid grid-cols-5 gap-1">
+                    {SFX_PREVIEW_ACTIONS.map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        disabled={muted || sfxVolume <= 0}
+                        onClick={() => handlePreviewActionSfx(item.id)}
+                        title={`Tes suara ${item.label}`}
+                        className={`pixel-chip-btn py-1.5 px-0.5 font-pixel-title text-[7px] tracking-tight text-center ${item.btnClass} ${
+                          activePreviewSfx === item.id ? 'ring-2 ring-[#FFE45E] brightness-125' : ''
+                        }`}
+                      >
+                        {item.label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
 
                 {/* Quick Mute All Toggle */}
