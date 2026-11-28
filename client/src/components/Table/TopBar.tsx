@@ -220,6 +220,7 @@ export function TopBar({
                     max={100}
                     step={1}
                     value={bgmPct}
+                    onPointerDown={() => soundManager.ensureBgmStarted()}
                     onChange={(e) => onChangeBgmVolume(Number(e.target.value) / 100)}
                     className="pixel-slider"
                     style={{

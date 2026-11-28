@@ -25,7 +25,7 @@ export interface PlaySfxOptions {
 
 const BGM_FILE = '/assets/sfx/bgm_casino_rpg.mp3';
 const AUDIO_STORAGE_KEY = 'crimson_holdem_audio_v1';
-const DEFAULT_BGM_VOLUME = 0.42;
+const DEFAULT_BGM_VOLUME = 0.62;
 const DEFAULT_SFX_VOLUME = 0.85;
 
 export interface AudioSettings {

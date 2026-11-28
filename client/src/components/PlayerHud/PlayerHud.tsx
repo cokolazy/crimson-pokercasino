@@ -282,7 +282,23 @@ export function PlayerHud({
                     </span>
                   </div>
 
-                  <div className="flex items-center gap-1.5 shrink-0">
+                  <div className="flex items-center gap-1 shrink-0">
+                    <span
+                      title={`Shield / Armor: ${player.armor}/${maxShield}`}
+                      className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 border font-pixel-title text-[7px] sm:text-[8px] leading-none shadow-[0_2px_0_#000] ${
+                        player.armor > 0
+                          ? 'bg-[#162942] border-[#6392C6] text-[#DCEEFF]'
+                          : 'bg-[#171C28] border-[#334155] text-[#64748B]'
+                      }`}
+                    >
+                      <img
+                        src="/assets/ui/icon_armor.png"
+                        alt="Shield"
+                        draggable={false}
+                        className="w-3 h-3 pixelated"
+                      />
+                      {player.armor}
+                    </span>
                     {isAllIn && (
                       <span className="bg-[#991B1B] border border-[#FFE45E] px-1.5 py-0.5 font-pixel-title text-[7px] sm:text-[8px] text-[#FFE45E] tracking-wider shadow-[0_2px_0_#000]">
                         ALL-IN

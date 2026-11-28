@@ -209,9 +209,14 @@ export function LiveFloorBackdrop() {
 
     let rafId = 0;
     let lastTs = performance.now();
+    const prefersReducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
-    const draw = (now: number) => {
-      rafId = window.requestAnimationFrame(draw);
+    const renderFrame = (now: number, staticOnly = false) => {
+      if (!staticOnly) {
+        rafId = window.requestAnimationFrame((ts) => renderFrame(ts));
+      }
       if (document.hidden) {
         lastTs = now;
         return;
@@ -228,10 +233,11 @@ export function LiveFloorBackdrop() {
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
       for (const c of candles) {
-        const flicker =
-          0.11 +
-          0.035 * Math.sin(t * c.speed + c.phase) +
-          0.014 * Math.sin(t * c.speed * 2.7 + c.phase * 1.4);
+        const flicker = staticOnly
+          ? 0.12
+          : 0.11 +
+            0.035 * Math.sin(t * c.speed + c.phase) +
+            0.014 * Math.sin(t * c.speed * 2.7 + c.phase * 1.4);
         const grad = ctx.createRadialGradient(c.x, c.y, 4, c.x, c.y, c.radius);
         grad.addColorStop(0, `rgba(${c.color[0]}, ${c.color[1]}, ${c.color[2]}, ${flicker.toFixed(3)})`);
         grad.addColorStop(0.55, `rgba(${c.color[0]}, ${c.color[1]}, ${c.color[2]}, ${(flicker * 0.35).toFixed(3)})`);
@@ -243,15 +249,19 @@ export function LiveFloorBackdrop() {
 
       // Sparse floating gold dust & faint embers
       for (const m of motes) {
-        m.x += m.vx * (dt * 60);
-        m.y += m.vy * (dt * 60);
+        if (!staticOnly) {
+          m.x += m.vx * (dt * 60);
+          m.y += m.vy * (dt * 60);
 
-        if (m.x < -4) m.x = NATIVE_W + 2;
-        if (m.x > NATIVE_W + 4) m.x = -2;
-        if (m.y < -4) m.y = NATIVE_H + 2;
-        if (m.y > NATIVE_H + 4) m.y = -2;
+          if (m.x < -4) m.x = NATIVE_W + 2;
+          if (m.x > NATIVE_W + 4) m.x = -2;
+          if (m.y < -4) m.y = NATIVE_H + 2;
+          if (m.y > NATIVE_H + 4) m.y = -2;
+        }
 
-        const alpha = 0.16 + 0.34 * (0.5 + 0.5 * Math.sin(t * m.speed + m.phase));
+        const alpha = staticOnly
+          ? 0.28
+          : 0.16 + 0.34 * (0.5 + 0.5 * Math.sin(t * m.speed + m.phase));
         ctx.fillStyle = m.color;
         ctx.globalAlpha = alpha;
         ctx.fillRect(Math.round(m.x), Math.round(m.y), Math.round(m.size), Math.round(m.size));
@@ -259,23 +269,36 @@ export function LiveFloorBackdrop() {
       ctx.globalAlpha = 1;
     };
 
-    rafId = window.requestAnimationFrame(draw);
+    if (prefersReducedMotion) {
+      renderFrame(performance.now(), true);
+      return;
+    }
+
+    rafId = window.requestAnimationFrame((ts) => renderFrame(ts));
     return () => window.cancelAnimationFrame(rafId);
   }, []);
 
   return (
     <div
-      className="pointer-events-none fixed inset-0 z-0 overflow-hidden bg-[#120A08]"
+      className="pointer-events-none select-none fixed inset-0 z-0 overflow-hidden bg-[#120A08]"
       aria-hidden="true"
     >
       <canvas
         ref={canvasRef}
         width={NATIVE_W}
         height={NATIVE_H}
-        className="h-full w-full object-cover pixelated"
+        className="pointer-events-none h-full w-full object-cover pixelated"
+      />
+      {/* Lightweight CSS warm candlelight corner glows (zero layout impact) */}
+      <div
+        className="pointer-events-none absolute -left-16 -top-16 h-64 w-64 sm:h-80 sm:w-80 rounded-full bg-[radial-gradient(circle,rgba(255,176,68,0.22)_0%,rgba(234,116,32,0.08)_45%,transparent_72%)] animate-floor-candle-glow"
+      />
+      <div
+        className="pointer-events-none absolute -right-16 -top-16 h-64 w-64 sm:h-80 sm:w-80 rounded-full bg-[radial-gradient(circle,rgba(255,166,58,0.2)_0%,rgba(234,116,32,0.07)_45%,transparent_72%)] animate-floor-candle-glow"
+        style={{ animationDelay: '1.7s' }}
       />
       {/* Gentle atmospheric tavern vignette keeping eyes locked on the poker table */}
-      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_36%,rgba(8,4,6,0.62)_100%)]" />
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_36%,rgba(8,4,6,0.62)_100%)]" />
     </div>
   );
 }

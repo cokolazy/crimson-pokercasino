@@ -36,6 +36,12 @@ export function ShowdownOverlay({ result, players, onClose }: ShowdownOverlayPro
   const winnerClassLabel = CLASSES[winnerClass].name.toUpperCase();
   const rawSum = result.baseDamage + result.potBonusDamage;
   const classBonus = result.totalDamage - rawSum;
+  const totalHpDealt = Object.entries(result.targetDamages).reduce((sum, [pid, dmg]) => {
+    const shd = result.shieldDamages?.[pid] ?? 0;
+    return sum + (result.hpDamages?.[pid] ?? Math.max(0, dmg - shd));
+  }, 0);
+  const totalShieldBroken = Object.values(result.shieldDamages ?? {}).reduce((sum, val) => sum + val, 0);
+  const totalHealApplied = Object.values(result.healAmounts).reduce((sum, val) => sum + Math.max(0, val), 0);
 
   const headline =
     winners.length > 1
@@ -46,7 +52,8 @@ export function ShowdownOverlay({ result, players, onClose }: ShowdownOverlayPro
   if (!showBreakdown) {
     return (
       <div
-        className="fixed inset-0 z-50 flex flex-col items-center justify-end pb-14 sm:pb-20 bg-black/18 cursor-pointer"
+        className="fixed inset-0 z-50 flex flex-col items-center justify-end pb-16 sm:pb-20 bg-black/18 cursor-pointer"
+        style={{ paddingBottom: 'calc(4rem + env(safe-area-inset-bottom, 0px))' }}
         onClick={() => {
           soundManager.play('card_deal', { volume: 0.55, pitchJitter: 0.05 });
           setShowBreakdown(true);
@@ -62,12 +69,12 @@ export function ShowdownOverlay({ result, players, onClose }: ShowdownOverlayPro
         >
           <button
             type="button"
-            className="pixel-btn bg-[#D99124] border-[#FFE45E] px-6 py-3 sm:px-8 sm:py-3.5 font-pixel-title text-xs sm:text-sm text-[#FFFBEB] tracking-widest shadow-[0_0_24px_rgba(255,228,94,0.85),0_5px_0_#090A10]"
+            className="pixel-btn bg-[#D99124] border-[#FFE45E] px-7 py-3 sm:px-9 sm:py-3.5 font-pixel-title text-xs sm:text-sm text-[#FFFBEB] tracking-widest shadow-[0_0_26px_rgba(255,228,94,0.9),0_5px_0_#090A10] animate-odds-high-pulse"
           >
             <span className="pixel-text-outline">KLIK UNTUK LANJUT ▸</span>
           </button>
 
-          <div className="w-48 sm:w-56 bg-[#101420]/95 border-2 border-[#080A10] p-0.5 shadow-[0_3px_0_#000]">
+          <div className="w-52 sm:w-60 bg-[#101420]/95 border-2 border-[#080A10] p-0.5 shadow-[0_3px_0_#000]">
             <div className="h-1.5 bg-gradient-to-r from-[#F59E0B] to-[#FFE45E] animate-showdown-auto" />
           </div>
           <span className="pixel-text-outline font-pixel-ui text-[10px] text-[#E2E8F0]">
@@ -84,7 +91,7 @@ export function ShowdownOverlay({ result, players, onClose }: ShowdownOverlayPro
       onClick={onClose}
     >
       <div
-        className="relative pixel-panel-active w-full max-w-lg p-4 sm:p-5 text-center overflow-hidden animate-showdown-card-in"
+        className="relative pixel-panel-active w-full max-w-lg max-h-[90dvh] overflow-y-auto p-4 sm:p-5 text-center animate-showdown-card-in"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Subtle class-themed radial victory flare */}
@@ -159,10 +166,32 @@ export function ShowdownOverlay({ result, players, onClose }: ShowdownOverlayPro
         </div>
 
         {/* Exact Damage Formula Breakdown */}
-        <div className="relative z-10 text-[10px] sm:text-[11px] font-pixel-ui text-[#CBD5E1] mb-3">
+        <div className="relative z-10 text-[10px] sm:text-[11px] font-pixel-ui text-[#CBD5E1] mb-2.5">
           BASE {result.baseDamage} + POT BONUS {result.potBonusDamage}
           {classBonus > 0 ? ` + CLASS BONUS ${classBonus}` : ''} ={' '}
           <span className="text-[#FFE45E] font-bold">{result.totalDamage} DMG</span>
+        </div>
+
+        {/* At-a-glance Round Delta Summary: DMG / SHIELD / HEAL */}
+        <div className="relative z-10 grid grid-cols-3 gap-1.5 mb-3">
+          <div className="bg-[#1C1118] border-2 border-[#7F1D1D] px-2 py-1 flex flex-col items-center">
+            <span className="font-pixel-title text-[7px] text-[#FCA5A5]">HP DMG</span>
+            <span className="font-pixel-title text-[10px] sm:text-xs text-[#FF4D4D]">
+              {totalHpDealt > 0 ? `-${totalHpDealt}` : '0'}
+            </span>
+          </div>
+          <div className="bg-[#111C2D] border-2 border-[#4B79AC] px-2 py-1 flex flex-col items-center">
+            <span className="font-pixel-title text-[7px] text-[#BFDBFE]">SHIELD</span>
+            <span className="font-pixel-title text-[10px] sm:text-xs text-[#DCEEFF]">
+              {totalShieldBroken > 0 ? `-${totalShieldBroken}` : '0'}
+            </span>
+          </div>
+          <div className="bg-[#0E2419] border-2 border-[#2F7A46] px-2 py-1 flex flex-col items-center">
+            <span className="font-pixel-title text-[7px] text-[#86EFAC]">HEAL</span>
+            <span className="font-pixel-title text-[10px] sm:text-xs text-[#4ADE80]">
+              {totalHealApplied > 0 ? `+${totalHealApplied}` : '0'}
+            </span>
+          </div>
         </div>
 
         {/* Exact Shield & HP Loss / Winner Recovery / ELIMINATED Breakdown per Player */}
@@ -212,7 +241,7 @@ export function ShowdownOverlay({ result, players, onClose }: ShowdownOverlayPro
 
                 <div className="flex items-center gap-2 shrink-0">
                   {shieldLost > 0 && (
-                    <span className="flex items-center gap-1 font-pixel-title text-[10px] sm:text-xs text-[#F2B84B]">
+                    <span className="flex items-center gap-1 font-pixel-title text-[10px] sm:text-xs text-[#DCEEFF]">
                       <img src="/assets/ui/icon_armor.png" alt="Shield" className="w-3.5 h-3.5 pixelated" />
                       -{shieldLost} SHD
                     </span>

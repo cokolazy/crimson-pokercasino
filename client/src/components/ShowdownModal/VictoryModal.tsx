@@ -38,6 +38,18 @@ export function VictoryModal({
     ? lastCombatResult.baseDamage + lastCombatResult.potBonusDamage
     : 0;
   const classBonus = lastCombatResult ? lastCombatResult.totalDamage - rawSum : 0;
+  const totalHpDealt = lastCombatResult
+    ? Object.entries(lastCombatResult.targetDamages).reduce((sum, [pid, dmg]) => {
+        const shd = lastCombatResult.shieldDamages?.[pid] ?? 0;
+        return sum + (lastCombatResult.hpDamages?.[pid] ?? Math.max(0, dmg - shd));
+      }, 0)
+    : 0;
+  const totalShieldBroken = lastCombatResult
+    ? Object.values(lastCombatResult.shieldDamages ?? {}).reduce((sum, val) => sum + val, 0)
+    : 0;
+  const totalHealApplied = lastCombatResult
+    ? Object.values(lastCombatResult.healAmounts).reduce((sum, val) => sum + Math.max(0, val), 0)
+    : 0;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-2.5 sm:p-4">
@@ -204,6 +216,27 @@ export function VictoryModal({
               BASE {lastCombatResult.baseDamage} + POT BONUS {lastCombatResult.potBonusDamage}
               {classBonus > 0 ? ` + CLASS ${classBonus}` : ''} ={' '}
               <span className="text-[#FFE45E] font-bold">{lastCombatResult.totalDamage} DMG</span>
+            </div>
+
+            <div className="grid grid-cols-3 gap-1.5 mb-2 text-center">
+              <div className="bg-[#1C1118] border border-[#7F1D1D] px-1.5 py-1">
+                <div className="font-pixel-title text-[7px] text-[#FCA5A5]">HP DMG</div>
+                <div className="font-pixel-title text-[9px] sm:text-[10px] text-[#FF4D4D]">
+                  {totalHpDealt > 0 ? `-${totalHpDealt}` : '0'}
+                </div>
+              </div>
+              <div className="bg-[#111C2D] border border-[#4B79AC] px-1.5 py-1">
+                <div className="font-pixel-title text-[7px] text-[#BFDBFE]">SHIELD</div>
+                <div className="font-pixel-title text-[9px] sm:text-[10px] text-[#DCEEFF]">
+                  {totalShieldBroken > 0 ? `-${totalShieldBroken}` : '0'}
+                </div>
+              </div>
+              <div className="bg-[#0E2419] border border-[#2F7A46] px-1.5 py-1">
+                <div className="font-pixel-title text-[7px] text-[#86EFAC]">HEAL</div>
+                <div className="font-pixel-title text-[9px] sm:text-[10px] text-[#4ADE80]">
+                  {totalHealApplied > 0 ? `+${totalHealApplied}` : '0'}
+                </div>
+              </div>
             </div>
 
             <div className="flex flex-col gap-1.5 max-h-28 overflow-y-auto pr-0.5">

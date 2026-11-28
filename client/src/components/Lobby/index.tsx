@@ -158,7 +158,13 @@ export function Lobby({
   const canStart = Boolean(roomState && isHost && roomState.players.length >= MIN_PLAYERS);
 
   return (
-    <div className="relative flex min-h-dvh w-screen flex-col items-center justify-start sm:justify-center px-2.5 py-2 sm:p-6 overflow-y-auto bg-[#120A14]">
+    <div
+      className="lobby-scroll-container relative flex min-h-dvh w-full flex-col items-center justify-start sm:justify-center px-2.5 pt-2 pb-10 sm:p-6 overflow-y-auto bg-[#120A14]"
+      style={{
+        WebkitOverflowScrolling: 'touch',
+        paddingBottom: 'calc(2.75rem + env(safe-area-inset-bottom, 0px))',
+      }}
+    >
       {/* Animated 16-Bit Dark-Fantasy Casino Pixel-Art Wallpaper + Scrim */}
       <CasinoWallpaper />
 
@@ -184,22 +190,22 @@ export function Lobby({
         </div>
       )}
 
-      <div className="relative z-10 w-full max-w-3xl flex flex-col gap-2 sm:gap-4 my-auto">
-        {/* Title Banner (compact on mobile <640px so Mode VS AI fits in one screen) */}
-        <div className="pixel-panel-active px-3 py-2 sm:px-6 sm:py-5 text-center bg-[#181B29]/95">
+      <div className="relative z-10 w-full max-w-3xl flex flex-col gap-1.5 sm:gap-4 sm:my-auto">
+        {/* Title Banner (compact on mobile <640px so Mode VS AI & Waiting Room controls fit above Safari nav bar) */}
+        <div className="pixel-panel-active px-2.5 py-1.5 sm:px-6 sm:py-5 text-center bg-[#181B29]/95">
           <div className="flex items-center justify-center gap-1.5 sm:gap-2 mb-0.5 sm:mb-2">
             <img
               src="/assets/ui/dealer_coin.png"
               alt="Dealer Coin"
-              className="w-5 h-5 sm:w-8 sm:h-8 pixelated"
+              className="w-4 h-4 sm:w-8 sm:h-8 pixelated"
             />
-            <h1 className="font-pixel-title text-xs sm:text-2xl text-[#FFE45E] tracking-widest drop-shadow-[0_3px_0_#000]">
+            <h1 className="font-pixel-title text-[11px] sm:text-2xl text-[#FFE45E] tracking-widest drop-shadow-[0_3px_0_#000]">
               CRIMSON HOLD&apos;EM
             </h1>
             <img
               src="/assets/ui/pot_chips.png"
               alt="Chips"
-              className="w-7 h-4 sm:w-12 sm:h-7 object-contain pixelated"
+              className="w-6 h-3.5 sm:w-12 sm:h-7 object-contain pixelated"
             />
           </div>
           <p className="hidden sm:block font-pixel-ui text-xs text-[#CBD5E1]">
@@ -208,14 +214,14 @@ export function Lobby({
 
           <div className="mt-1 sm:mt-3 flex flex-wrap items-center justify-center gap-1.5 sm:gap-2">
             <span
-              className={`inline-flex items-center gap-1.5 px-2 py-0.5 border-2 border-[#0B0D14] text-[9px] sm:text-[10px] font-pixel-title ${
+              className={`inline-flex items-center gap-1.5 px-2 py-0.5 border-2 border-[#0B0D14] text-[8px] sm:text-[10px] font-pixel-title ${
                 connected
                   ? 'bg-[#123D28] text-[#4ADE80]'
                   : 'bg-[#4A141C] text-[#FCA5A5]'
               }`}
             >
               <span
-                className={`inline-block w-2 h-2 ${
+                className={`inline-block w-1.5 h-1.5 sm:w-2 sm:h-2 ${
                   connected ? 'bg-[#4ADE80]' : 'bg-[#EF4444] animate-pulse'
                 }`}
               />
@@ -238,7 +244,7 @@ export function Lobby({
 
         {/* SCREEN A: Create / Join Room + VS AI */}
         {!roomState ? (
-          <div className="pixel-panel bg-[#181C2A]/95 p-2.5 sm:p-6 flex flex-col gap-2.5 sm:gap-5">
+          <div className="pixel-panel bg-[#181C2A]/95 p-2 sm:p-6 flex flex-col gap-2 sm:gap-5">
             {/* Auto-detected ?room=XXXX notice */}
             {initialRoomFromUrl && (
               <div className="bg-[#0B2D3D] border-2 border-[#38BDF8] px-2.5 py-1.5 sm:px-3 sm:py-2 text-center font-pixel-ui text-[10px] sm:text-xs text-[#BAE6FD]">
@@ -472,32 +478,46 @@ export function Lobby({
             </div>
           </div>
         ) : (
-          /* SCREEN B: Inside Room Lobby + QR Code Invite */
-          <div className="pixel-panel bg-[#181C2A]/95 p-4 sm:p-6 flex flex-col gap-4">
+          /* SCREEN B: Inside Room Waiting Lobby + QR Code Invite (compact & scrollable on mobile) */
+          <div className="pixel-panel bg-[#181C2A]/95 p-2.5 sm:p-6 flex flex-col gap-2.5 sm:gap-4">
             {/* Room Code + QR Invite Header */}
-            <div className="flex flex-col sm:flex-row items-center justify-between gap-4 border-b-2 border-[#2E364F] pb-4">
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 sm:gap-4 border-b-2 border-[#2E364F] pb-2.5 sm:pb-4">
               {/* QR Code Box */}
-              <div className="flex items-center gap-3.5">
-                <QrCodeSvg value={inviteUrl} sizeClass="w-28 h-28 sm:w-32 sm:h-32 shrink-0" />
-                <div className="flex flex-col gap-1.5">
-                  <span className="font-pixel-ui text-[10px] text-[#94A3B8]">
-                    SCAN QR / KODE ROOM:
-                  </span>
-                  <div className="font-pixel-title text-xl sm:text-2xl text-[#FFE45E] tracking-widest drop-shadow-[0_2px_0_#000]">
-                    #{roomState.roomCode}
+              <div className="flex items-center gap-2.5 sm:gap-3.5">
+                <QrCodeSvg value={inviteUrl} sizeClass="w-20 h-20 sm:w-32 sm:h-32 shrink-0" />
+                <div className="min-w-0 flex-1 flex flex-col gap-1 sm:gap-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-pixel-ui text-[9px] sm:text-[10px] text-[#94A3B8]">
+                      SCAN QR / KODE:
+                    </span>
+                    <button
+                      type="button"
+                      onClick={onLeaveRoom}
+                      className="sm:hidden pixel-btn bg-[#8B1E29] px-2 py-1 font-pixel-title text-[8px] text-white shrink-0"
+                    >
+                      LEAVE
+                    </button>
+                  </div>
+                  <div className="flex items-baseline justify-between gap-2">
+                    <div className="font-pixel-title text-base sm:text-2xl text-[#FFE45E] tracking-widest drop-shadow-[0_2px_0_#000]">
+                      #{roomState.roomCode}
+                    </div>
+                    <span className="sm:hidden font-pixel-ui text-[10px] text-[#CBD5E1]">
+                      {roomState.players.length}/{MAX_PLAYERS} PEMAIN
+                    </span>
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5">
                     <button
                       type="button"
                       onClick={() => handleCopy(roomState.roomCode, 'code')}
-                      className="pixel-chip-btn bg-[#26324A] px-2.5 py-1 font-pixel-title text-[9px] text-[#F8F9FA]"
+                      className="pixel-chip-btn bg-[#26324A] px-2 py-1 sm:px-2.5 font-pixel-title text-[8px] sm:text-[9px] text-[#F8F9FA]"
                     >
                       {copiedMode === 'code' ? 'COPIED!' : 'COPY CODE'}
                     </button>
                     <button
                       type="button"
                       onClick={() => handleCopy(inviteUrl, 'link')}
-                      className="pixel-chip-btn bg-[#1B86A8] px-2.5 py-1 font-pixel-title text-[9px] text-[#E0F7FF]"
+                      className="pixel-chip-btn bg-[#1B86A8] px-2 py-1 sm:px-2.5 font-pixel-title text-[8px] sm:text-[9px] text-[#E0F7FF]"
                     >
                       {copiedMode === 'link' ? 'LINK COPIED!' : 'COPY LINK'}
                     </button>
@@ -505,9 +525,9 @@ export function Lobby({
                 </div>
               </div>
 
-              {/* Right: Player Count + Leave + LAN IP Helper */}
-              <div className="w-full sm:w-auto flex flex-col items-stretch sm:items-end gap-2">
-                <div className="flex items-center justify-between sm:justify-end gap-2">
+              {/* Right: Desktop Player Count + Leave + LAN IP Helper */}
+              <div className="w-full sm:w-auto flex flex-col items-stretch sm:items-end gap-1.5 sm:gap-2">
+                <div className="hidden sm:flex items-center justify-end gap-2">
                   <span className="font-pixel-ui text-xs text-[#CBD5E1]">
                     PEMAIN: {roomState.players.length}/{MAX_PLAYERS}
                   </span>
@@ -521,7 +541,7 @@ export function Lobby({
                 </div>
 
                 {isLocalhost && (
-                  <div className="bg-[#101420] border border-[#323B54] p-2 flex flex-col gap-1 max-w-[260px]">
+                  <div className="bg-[#101420] border border-[#323B54] p-1.5 sm:p-2 flex flex-col gap-1 sm:max-w-[260px]">
                     <span className="font-pixel-ui text-[9px] text-[#94A3B8] leading-tight">
                       Mabar via HP (Wi-Fi sama)? Isi IP lokal PC agar QR tidak memakai localhost:
                     </span>
@@ -541,81 +561,83 @@ export function Lobby({
             {localPlayer && localClassDef && (
               <div
                 key={`my-card-${rerollFlipKey}`}
-                className={`p-4 flex flex-col sm:flex-row items-center gap-4 border-[3px] bg-[#111522] ${
+                className={`p-2.5 sm:p-4 flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 sm:gap-4 border-[3px] bg-[#111522] ${
                   cardLockedIn
                     ? 'border-[#4ADE80] animate-card-lock-in'
                     : 'border-[#F2B84B] animate-card-flip'
                 }`}
               >
-                <SpritePortrait
-                  classId={localClassDef.id}
-                  sizeClass="w-20 h-20 sm:w-24 sm:h-24"
-                />
+                <div className="flex items-center gap-2.5 sm:contents">
+                  <SpritePortrait
+                    classId={localClassDef.id}
+                    sizeClass="w-14 h-14 sm:w-24 sm:h-24 shrink-0"
+                  />
 
-                <div className="flex-1 text-center sm:text-left flex flex-col gap-1.5">
-                  <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
-                    <span className="font-pixel-ui text-xs sm:text-sm font-bold text-[#F8F9FA]">
-                      {localPlayer.nickname}
-                    </span>
-                    <span className="font-pixel-title text-xs sm:text-sm text-[#FFE45E]">
-                      {localClassDef.name.toUpperCase()}
-                    </span>
-                    {cardLockedIn && (
-                      <span className="bg-[#123D28] border border-[#4ADE80] px-2 py-0.5 font-pixel-title text-[9px] text-[#4ADE80]">
-                        LOCKED IN ✓
+                  <div className="min-w-0 flex-1 text-left flex flex-col gap-1 sm:gap-1.5">
+                    <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                      <span className="font-pixel-ui text-xs sm:text-sm font-bold text-[#F8F9FA] truncate">
+                        {localPlayer.nickname}
                       </span>
-                    )}
-                  </div>
+                      <span className="font-pixel-title text-[10px] sm:text-sm text-[#FFE45E]">
+                        {localClassDef.name.toUpperCase()}
+                      </span>
+                      {cardLockedIn && (
+                        <span className="bg-[#123D28] border border-[#4ADE80] px-1.5 sm:px-2 py-0.5 font-pixel-title text-[8px] sm:text-[9px] text-[#4ADE80]">
+                          LOCKED ✓
+                        </span>
+                      )}
+                    </div>
 
-                  <p className="font-pixel-ui text-[11px] text-[#CBD5E1] leading-snug">
-                    <span className="text-[#38BDF8] font-bold">{localClassDef.skillName}:</span>{' '}
-                    {localClassDef.description}
-                  </p>
+                    <p className="font-pixel-ui text-[10px] sm:text-[11px] text-[#CBD5E1] leading-snug">
+                      <span className="text-[#38BDF8] font-bold">{localClassDef.skillName}:</span>{' '}
+                      {localClassDef.description}
+                    </p>
 
-                  <div className="flex flex-wrap items-center justify-center sm:justify-start gap-3 text-xs font-pixel-ui text-[#F8F9FA]">
-                    <span className="flex items-center gap-1">
-                      <img src="/assets/ui/icon_hp.png" alt="HP" className="w-4 h-4 pixelated" />
-                      HP {localClassDef.baseHp}
-                    </span>
-                    <span className="flex items-center gap-1">
-                      <img src="/assets/ui/icon_armor.png" alt="Shield" className="w-4 h-4 pixelated" />
-                      SHIELD {localClassDef.baseArmor}
-                    </span>
-                    <span className="flex items-center gap-1">
-                      <img src="/assets/ui/icon_mp.png" alt="MP" className="w-4 h-4 pixelated" />
-                      MP {localClassDef.baseMana}
-                    </span>
+                    <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 text-[10px] sm:text-xs font-pixel-ui text-[#F8F9FA]">
+                      <span className="flex items-center gap-1">
+                        <img src="/assets/ui/icon_hp.png" alt="HP" className="w-3.5 h-3.5 sm:w-4 sm:h-4 pixelated" />
+                        HP {localClassDef.baseHp}
+                      </span>
+                      <span className="flex items-center gap-1">
+                        <img src="/assets/ui/icon_armor.png" alt="Shield" className="w-3.5 h-3.5 sm:w-4 sm:h-4 pixelated" />
+                        SHD {localClassDef.baseArmor}
+                      </span>
+                      <span className="flex items-center gap-1">
+                        <img src="/assets/ui/icon_mp.png" alt="MP" className="w-3.5 h-3.5 sm:w-4 sm:h-4 pixelated" />
+                        MP {localClassDef.baseMana}
+                      </span>
+                    </div>
                   </div>
                 </div>
 
                 {/* Interactive Reroll & Choose Card Buttons */}
-                <div className="flex flex-row sm:flex-col gap-2 w-full sm:w-auto shrink-0">
+                <div className="grid grid-cols-2 sm:flex sm:flex-col gap-2 w-full sm:w-auto shrink-0">
                   <button
                     type="button"
                     disabled={localPlayer.hasRerolledClass || cardLockedIn}
                     onClick={handleRerollClick}
-                    className="pixel-btn flex-1 sm:flex-none bg-[#1B86A8] px-4 py-2.5 font-pixel-title text-[10px] text-[#E0F7FF] tracking-wide"
+                    className="pixel-btn bg-[#1B86A8] px-2.5 sm:px-4 py-2 sm:py-2.5 font-pixel-title text-[8px] sm:text-[10px] text-[#E0F7FF] tracking-wide"
                   >
-                    {localPlayer.hasRerolledClass ? 'REROLL USED' : 'REROLL CARD (1×)'}
+                    {localPlayer.hasRerolledClass ? 'REROLL USED' : 'REROLL (1×)'}
                   </button>
                   <button
                     type="button"
                     disabled={cardLockedIn}
                     onClick={handleChooseThisCard}
-                    className={`pixel-btn flex-1 sm:flex-none px-4 py-2.5 font-pixel-title text-[10px] tracking-wide ${
+                    className={`pixel-btn px-2.5 sm:px-4 py-2 sm:py-2.5 font-pixel-title text-[8px] sm:text-[10px] tracking-wide ${
                       cardLockedIn
                         ? 'bg-[#155E34] text-[#86EFAC]'
                         : 'bg-[#2F7A46] text-white'
                     }`}
                   >
-                    {cardLockedIn ? 'LOCKED IN ✓' : 'CHOOSE THIS CARD'}
+                    {cardLockedIn ? 'LOCKED IN ✓' : 'CHOOSE CARD'}
                   </button>
                 </div>
               </div>
             )}
 
-            {/* Players Grid */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {/* Players Grid (2-col compact on mobile, spacious on desktop) */}
+            <div className="grid grid-cols-2 gap-1.5 sm:gap-3">
               {roomState.players.map((player) => {
                 const clsId: ClassId = player.classId ?? 'pyromancer';
                 const def = CLASSES[clsId];
@@ -624,36 +646,36 @@ export function Lobby({
                 return (
                   <div
                     key={player.id}
-                    className={`p-3 flex items-center gap-3 ${
+                    className={`p-2 sm:p-3 flex items-center gap-2 sm:gap-3 ${
                       isMe ? 'pixel-panel-active' : 'bg-[#121622] border-2 border-[#313A54] animate-card-deal'
                     }`}
                   >
-                    <SpritePortrait classId={clsId} sizeClass="w-12 h-12" />
+                    <SpritePortrait classId={clsId} sizeClass="w-9 h-9 sm:w-12 sm:h-12 shrink-0" />
                     <div className="min-w-0 flex-1 flex flex-col gap-0.5">
                       <div className="flex items-center justify-between gap-1">
-                        <span className="font-pixel-ui text-xs font-bold text-[#F8F9FA] truncate">
+                        <span className="font-pixel-ui text-[10px] sm:text-xs font-bold text-[#F8F9FA] truncate">
                           {player.nickname} {isMe ? '(YOU)' : ''}
                         </span>
                         {isRoomHost && (
-                          <span className="bg-[#C48A2B] border border-[#0B0D14] px-1.5 py-0.5 font-pixel-title text-[8px] text-[#1A0E06]">
+                          <span className="bg-[#C48A2B] border border-[#0B0D14] px-1 sm:px-1.5 py-0.5 font-pixel-title text-[7px] sm:text-[8px] text-[#1A0E06] shrink-0">
                             HOST
                           </span>
                         )}
                       </div>
-                      <span className="font-pixel-title text-[10px] text-[#FFE45E]">
+                      <span className="font-pixel-title text-[8px] sm:text-[10px] text-[#FFE45E] truncate">
                         {def.name.toUpperCase()}
                       </span>
-                      <div className="flex items-center gap-2.5 text-[10px] font-pixel-ui text-[#CBD5E1] mt-0.5">
+                      <div className="flex items-center gap-1.5 sm:gap-2.5 text-[9px] sm:text-[10px] font-pixel-ui text-[#CBD5E1] mt-0.5">
                         <span className="flex items-center gap-0.5">
-                          <img src="/assets/ui/icon_hp.png" alt="HP" className="w-3.5 h-3.5 pixelated" />
+                          <img src="/assets/ui/icon_hp.png" alt="HP" className="w-3 h-3 sm:w-3.5 sm:h-3.5 pixelated" />
                           {def.baseHp}
                         </span>
                         <span className="flex items-center gap-0.5">
-                          <img src="/assets/ui/icon_armor.png" alt="Shield" className="w-3.5 h-3.5 pixelated" />
+                          <img src="/assets/ui/icon_armor.png" alt="Shield" className="w-3 h-3 sm:w-3.5 sm:h-3.5 pixelated" />
                           {def.baseArmor}
                         </span>
                         <span className="flex items-center gap-0.5">
-                          <img src="/assets/ui/icon_mp.png" alt="MP" className="w-3.5 h-3.5 pixelated" />
+                          <img src="/assets/ui/icon_mp.png" alt="MP" className="w-3 h-3 sm:w-3.5 sm:h-3.5 pixelated" />
                           {def.baseMana}
                         </span>
                       </div>
@@ -664,20 +686,20 @@ export function Lobby({
             </div>
 
             {/* Host Start Match Bar */}
-            <div className="flex flex-col sm:flex-row items-center justify-end gap-3 pt-2 border-t-2 border-[#2E364F]">
+            <div className="flex flex-col sm:flex-row items-center justify-end gap-2 sm:gap-3 pt-2 border-t-2 border-[#2E364F]">
               {isHost ? (
                 <button
                   type="button"
                   disabled={!canStart}
                   onClick={onStartGame}
-                  className="pixel-btn w-full sm:w-auto bg-[#C48A2B] px-6 py-3 font-pixel-title text-xs text-[#FFFBEB] tracking-wider"
+                  className="pixel-btn w-full sm:w-auto bg-[#C48A2B] px-5 py-2.5 sm:px-6 sm:py-3 font-pixel-title text-[10px] sm:text-xs text-[#FFFBEB] tracking-wider"
                 >
                   {canStart
                     ? 'START MATCH'
                     : `MENUNGGU PEMAIN (${roomState.players.length}/${MIN_PLAYERS})`}
                 </button>
               ) : (
-                <span className="font-pixel-title text-[10px] text-[#FFE45E] animate-pulse">
+                <span className="font-pixel-title text-[9px] sm:text-[10px] text-[#FFE45E] animate-pulse">
                   MENUNGGU HOST MEMULAI MATCH...
                 </span>
               )}

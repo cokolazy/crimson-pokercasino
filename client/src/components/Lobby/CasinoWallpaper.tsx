@@ -141,14 +141,17 @@ export function CasinoWallpaper() {
   }, []);
 
   return (
-    <div className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
+    <div
+      className="pointer-events-none select-none fixed inset-0 z-0 overflow-hidden"
+      aria-hidden="true"
+    >
       <canvas
         ref={canvasRef}
         aria-hidden="true"
-        className="h-full w-full object-cover pixelated"
+        className="pointer-events-none h-full w-full object-cover pixelated"
       />
       {/* Readable dark scrim over wallpaper so Lobby text & buttons stay razor-sharp */}
-      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(12,8,16,0.52)_0%,rgba(8,5,12,0.82)_100%)]" />
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(12,8,16,0.52)_0%,rgba(8,5,12,0.82)_100%)]" />
     </div>
   );
 }

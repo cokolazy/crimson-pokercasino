@@ -623,11 +623,31 @@ export function App() {
     return evaluateHandOdds(me.holeCards, activeRoom.communityCards, Math.max(1, activeOpps));
   }, [activeRoom, isLiveMode, socketApi.playerId]);
 
-  // Render 16-bit Lobby when not in an active Live match or VS AI match
-  if (
+  const isLobbyView =
     (isLiveMode && (!socketApi.roomState || socketApi.roomState.phase === 'lobby')) ||
-    (vsAiMode && !aiSession)
-  ) {
+    (vsAiMode && !aiSession);
+
+  // Lock root viewport scrolling only while on the active poker table (GameArena);
+  // keep native vertical touch scrolling enabled on Lobby & Waiting Room screens.
+  useEffect(() => {
+    const html = document.documentElement;
+    const body = document.body;
+    if (isLobbyView) {
+      html.classList.remove('arena-scroll-lock');
+      body.classList.remove('arena-scroll-lock');
+      window.scrollTo(0, 0);
+    } else {
+      html.classList.add('arena-scroll-lock');
+      body.classList.add('arena-scroll-lock');
+    }
+    return () => {
+      html.classList.remove('arena-scroll-lock');
+      body.classList.remove('arena-scroll-lock');
+    };
+  }, [isLobbyView]);
+
+  // Render 16-bit Lobby when not in an active Live match or VS AI match
+  if (isLobbyView) {
     return (
       <Lobby
         connected={socketApi.connected}
