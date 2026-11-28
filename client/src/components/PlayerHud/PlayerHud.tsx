@@ -46,6 +46,15 @@ const QUICK_RAISE_PRESETS: ReadonlyArray<{
   { amount: 20, idleBg: 'bg-[#73501E] text-[#FEF3C7]', activeBg: 'bg-[#F59E0B] text-[#1C0F04] ring-2 ring-[#FDE68A]' },
 ];
 
+const SKILL_TOOLTIP_SUMMARY: Record<ClassId, string> = {
+  pyromancer: 'Bakar target (Burn -8 HP/ronde)',
+  rogue: 'Intip 1 hole card lawan',
+  vanguard: 'Tambah +8 Shield pertahanan',
+  chronomancer: 'Kunci 1 community card',
+  warlock: 'Serap HP lawan (damage + heal)',
+  trickster: 'Tukar 1 hole card dari deck',
+};
+
 export function PlayerHud({
   player,
   isMyTurn,
@@ -71,8 +80,21 @@ export function PlayerHud({
   const [flashingBtn, setFlashingBtn] = useState<'fold' | 'call' | 'raise' | 'skill' | null>(null);
   const [flashingPreset, setFlashingPreset] = useState<number | 'max' | 'custom' | null>(null);
   const [trayFlashKey, setTrayFlashKey] = useState(0);
+  const [showSkillTooltip, setShowSkillTooltip] = useState(false);
   const btnTimerRef = useRef<number | null>(null);
   const presetTimerRef = useRef<number | null>(null);
+  const skillPressTimerRef = useRef<number | null>(null);
+  const skillHideTimerRef = useRef<number | null>(null);
+  const skillLongPressTriggeredRef = useRef(false);
+
+  useEffect(() => {
+    return () => {
+      if (btnTimerRef.current) window.clearTimeout(btnTimerRef.current);
+      if (presetTimerRef.current) window.clearTimeout(presetTimerRef.current);
+      if (skillPressTimerRef.current) window.clearTimeout(skillPressTimerRef.current);
+      if (skillHideTimerRef.current) window.clearTimeout(skillHideTimerRef.current);
+    };
+  }, []);
 
   const classId: ClassId = player.classId ?? 'rogue';
   const classDef = CLASSES[classId];
@@ -765,50 +787,111 @@ export function PlayerHud({
               </span>
             </button>
 
-            {/* SKILL (Glowing Cyan with clean top/bottom breathing room) */}
-            <button
-              type="button"
-              disabled={!canUseSkill}
-              onClick={() => {
-                setRaiseArmed(false);
-                setShowCustomPopup(false);
-                flashActionButton('skill');
-                onToggleSkillTarget();
+            {/* SKILL (Glowing Cyan + 1-line hover/long-press tooltip showing name, MP cost, and effect) */}
+            <div
+              className="relative flex"
+              onMouseEnter={() => {
+                if (skillHideTimerRef.current) window.clearTimeout(skillHideTimerRef.current);
+                setShowSkillTooltip(true);
               }}
-              title={`${classDef.skillName} (${classDef.skillManaCost} MP)`}
-              className={`pixel-btn min-h-[54px] sm:min-h-[60px] md:min-w-[90px] lg:min-w-[110px] xl:min-w-[126px] px-1.5 sm:px-3 py-2.5 flex flex-col items-center justify-center gap-1 leading-none ${
-                skillTargetingActive
-                  ? 'bg-[#38BDF8] text-[#082032] border-[#E0F2FE] shadow-[0_0_22px_rgba(56,189,248,1),0_5px_0_#090A10]'
-                  : canUseSkill
-                    ? 'bg-[#228FB0] text-[#ECFEFF] border-[#67E8F9] shadow-[inset_3px_3px_0_rgba(255,255,255,0.48),inset_-3px_-5px_0_rgba(0,0,0,0.45),0_0_18px_rgba(56,189,248,0.85),0_5px_0_#090A10]'
-                    : 'bg-[#2A2F40] text-[#94A3B8]'
-              } ${flashingBtn === 'skill' ? 'animate-btn-pixel-flash' : ''}`}
+              onMouseLeave={() => {
+                if (skillPressTimerRef.current) window.clearTimeout(skillPressTimerRef.current);
+                setShowSkillTooltip(false);
+              }}
+              onPointerDown={(e) => {
+                if (e.pointerType !== 'touch') return;
+                skillLongPressTriggeredRef.current = false;
+                if (skillPressTimerRef.current) window.clearTimeout(skillPressTimerRef.current);
+                if (skillHideTimerRef.current) window.clearTimeout(skillHideTimerRef.current);
+
+                if (!canUseSkill) {
+                  setShowSkillTooltip(true);
+                  skillHideTimerRef.current = window.setTimeout(() => setShowSkillTooltip(false), 2600);
+                  return;
+                }
+
+                skillPressTimerRef.current = window.setTimeout(() => {
+                  skillLongPressTriggeredRef.current = true;
+                  setShowSkillTooltip(true);
+                  skillHideTimerRef.current = window.setTimeout(() => setShowSkillTooltip(false), 2800);
+                }, 320);
+              }}
+              onPointerUp={() => {
+                if (skillPressTimerRef.current) {
+                  window.clearTimeout(skillPressTimerRef.current);
+                  skillPressTimerRef.current = null;
+                }
+              }}
+              onPointerCancel={() => {
+                if (skillPressTimerRef.current) {
+                  window.clearTimeout(skillPressTimerRef.current);
+                  skillPressTimerRef.current = null;
+                }
+              }}
             >
-              {skillOnCooldown ? (
-                <span className="pixel-text-outline flex items-center gap-1 font-pixel-title text-[9px] sm:text-xs leading-none">
-                  <img src="/assets/ui/icon_lock.png" alt="CD" className="w-3 h-3 sm:w-3.5 sm:h-3.5 pixelated" />
-                  CD {player.skillCooldownLeft}
-                </span>
-              ) : notEnoughMana ? (
-                <>
-                  <span className="pixel-text-outline font-pixel-title text-[9px] sm:text-xs leading-none">LOW MP</span>
-                  <span className="text-[8px] sm:text-[9px] font-pixel-ui opacity-85 leading-none">
-                    {classDef.skillManaCost} MP
+              {showSkillTooltip && (
+                <div
+                  role="tooltip"
+                  className="pointer-events-none fixed left-1/2 -translate-x-1/2 bottom-[112px] sm:absolute sm:left-auto sm:translate-x-0 sm:right-0 sm:bottom-[calc(100%+10px)] z-[65] max-w-[calc(100vw-1rem)] sm:max-w-[390px] whitespace-nowrap truncate bg-[#0E1629]/98 border-2 border-[#38BDF8] px-2.5 py-1 font-pixel-ui text-[10px] sm:text-[11px] text-[#E0F2FE] shadow-[0_0_16px_rgba(56,189,248,0.55),0_4px_0_#090A10]"
+                >
+                  <span className="font-pixel-title text-[8px] sm:text-[9px] text-[#FFE45E] mr-1">
+                    ⚡ {classDef.skillName.toUpperCase()} ({classDef.skillManaCost} MP)
                   </span>
-                </>
-              ) : skillTargetingActive ? (
-                <span className="font-pixel-title text-[10px] sm:text-sm tracking-wider leading-none">CANCEL</span>
-              ) : (
-                <>
-                  <span className="pixel-text-outline font-pixel-title text-[10px] sm:text-sm md:text-base tracking-wider leading-none">
-                    SKILL
-                  </span>
-                  <span className="pixel-text-outline text-[8px] sm:text-[9px] font-pixel-ui text-[#CFFAFE] leading-none">
-                    {classDef.skillManaCost} MP
-                  </span>
-                </>
+                  <span className="text-[#BAE6FD]">— {SKILL_TOOLTIP_SUMMARY[classId]}</span>
+                </div>
               )}
-            </button>
+
+              <button
+                type="button"
+                disabled={!canUseSkill}
+                onFocus={() => setShowSkillTooltip(true)}
+                onBlur={() => setShowSkillTooltip(false)}
+                onClick={() => {
+                  if (skillLongPressTriggeredRef.current) {
+                    skillLongPressTriggeredRef.current = false;
+                    return;
+                  }
+                  setShowSkillTooltip(false);
+                  setRaiseArmed(false);
+                  setShowCustomPopup(false);
+                  flashActionButton('skill');
+                  onToggleSkillTarget();
+                }}
+                title={`${classDef.skillName} (${classDef.skillManaCost} MP) — ${SKILL_TOOLTIP_SUMMARY[classId]}`}
+                className={`w-full pixel-btn min-h-[54px] sm:min-h-[60px] md:min-w-[90px] lg:min-w-[110px] xl:min-w-[126px] px-1.5 sm:px-3 py-2.5 flex flex-col items-center justify-center gap-1 leading-none ${
+                  skillTargetingActive
+                    ? 'bg-[#38BDF8] text-[#082032] border-[#E0F2FE] shadow-[0_0_22px_rgba(56,189,248,1),0_5px_0_#090A10]'
+                    : canUseSkill
+                      ? 'bg-[#228FB0] text-[#ECFEFF] border-[#67E8F9] shadow-[inset_3px_3px_0_rgba(255,255,255,0.48),inset_-3px_-5px_0_rgba(0,0,0,0.45),0_0_18px_rgba(56,189,248,0.85),0_5px_0_#090A10]'
+                      : 'bg-[#2A2F40] text-[#94A3B8]'
+                } ${flashingBtn === 'skill' ? 'animate-btn-pixel-flash' : ''}`}
+              >
+                {skillOnCooldown ? (
+                  <span className="pixel-text-outline flex items-center gap-1 font-pixel-title text-[9px] sm:text-xs leading-none">
+                    <img src="/assets/ui/icon_lock.png" alt="CD" className="w-3 h-3 sm:w-3.5 sm:h-3.5 pixelated" />
+                    CD {player.skillCooldownLeft}
+                  </span>
+                ) : notEnoughMana ? (
+                  <>
+                    <span className="pixel-text-outline font-pixel-title text-[9px] sm:text-xs leading-none">LOW MP</span>
+                    <span className="text-[8px] sm:text-[9px] font-pixel-ui opacity-85 leading-none">
+                      {classDef.skillManaCost} MP
+                    </span>
+                  </>
+                ) : skillTargetingActive ? (
+                  <span className="font-pixel-title text-[10px] sm:text-sm tracking-wider leading-none">CANCEL</span>
+                ) : (
+                  <>
+                    <span className="pixel-text-outline font-pixel-title text-[10px] sm:text-sm md:text-base tracking-wider leading-none">
+                      SKILL
+                    </span>
+                    <span className="pixel-text-outline text-[8px] sm:text-[9px] font-pixel-ui text-[#CFFAFE] leading-none">
+                      {classDef.skillManaCost} MP
+                    </span>
+                  </>
+                )}
+              </button>
+            </div>
           </div>
         </div>
         )}

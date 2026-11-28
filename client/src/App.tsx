@@ -43,6 +43,24 @@ import {
   type AiOpponentPreview,
 } from './utils/aiMatchEngine';
 
+type ActionToastTone = 'raise' | 'call' | 'check' | 'fold' | 'allin' | 'skill' | 'info';
+
+interface ActionLogToast {
+  text: string;
+  tone: ActionToastTone;
+  key: number;
+}
+
+const ACTION_TOAST_STYLE: Record<ActionToastTone, string> = {
+  raise: 'bg-[#2B1B07]/95 border-[#FFE45E] text-[#FFE45E]',
+  allin: 'bg-[#450A0A]/95 border-[#EF4444] text-[#FEF08A] shadow-[0_0_16px_rgba(239,68,68,0.65),0_3px_0_#000]',
+  call: 'bg-[#0E291C]/95 border-[#4ADE80] text-[#86EFAC]',
+  check: 'bg-[#122233]/95 border-[#7DD3FC] text-[#BAE6FD]',
+  fold: 'bg-[#2B1218]/95 border-[#F87171] text-[#FECACA]',
+  skill: 'bg-[#0B2638]/95 border-[#38BDF8] text-[#7DD3FC] shadow-[0_0_16px_rgba(56,189,248,0.55),0_3px_0_#000]',
+  info: 'bg-[#181D2D]/95 border-[#F2B84B] text-[#FFE45E]',
+};
+
 export function App() {
   const socketApi = useGameSocket();
   const [vsAiMode, setVsAiMode] = useState(false);
@@ -70,11 +88,18 @@ export function App() {
   const [allInCutscene, setAllInCutscene] = useState<AllInCutsceneState | null>(null);
   const [roundStartCutscene, setRoundStartCutscene] = useState<RoundStartCutsceneState | null>(null);
   const [skillCutscene, setSkillCutscene] = useState<SkillCutsceneState | null>(null);
-  const [toast, setToast] = useState<string | null>(null);
+  const [actionToast, setActionToast] = useState<ActionLogToast | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
   const lastUrgentBeepSecondRef = useRef<number | null>(null);
   const shakeTimerRef = useRef<number | null>(null);
   const lastFinisherKeyRef = useRef<string | null>(null);
   const prevPlayersSnapRef = useRef<Record<string, { hp: number; currentBet: number; status: string }>>({});
+  const prevRoomMetaRef = useRef<{
+    roomCode: string;
+    roundNumber: number;
+    activeTurnPlayerId: string | null;
+    highestBet: number;
+  } | null>(null);
   const lastRoundCutsceneRef = useRef<string | null>(null);
   const prevCommunityCountRef = useRef<number>(0);
   const lastChatBubbleMsgIdRef = useRef<string | null>(null);
@@ -115,11 +140,13 @@ export function App() {
     setVsAiChatMessages((prev) => [...prev.slice(-29), msg]);
   };
 
-  const showToast = (msg: string) => {
-    setToast(msg);
-    window.setTimeout(() => {
-      setToast((current) => (current === msg ? null : current));
-    }, 2200);
+  const showToast = (text: string, tone: ActionToastTone = 'info') => {
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    const key = Date.now() + Math.floor(Math.random() * 10000);
+    setActionToast({ text, tone, key });
+    toastTimerRef.current = window.setTimeout(() => {
+      setActionToast((current) => (current?.key === key ? null : current));
+    }, 2400);
   };
 
   const triggerTableShake = (mode: 'light' | 'heavy' = 'light') => {
@@ -223,15 +250,23 @@ export function App() {
     }
   }, [chatMessages, isLiveMode, socketApi.playerId]);
 
-  // Sync live server VFX events
+  // Sync live server VFX events & push 1-line skill action log
   useEffect(() => {
     if (!isLiveMode || !socketApi.lastVfxEvent) return;
     const ev = socketApi.lastVfxEvent;
     const caster = latestPlayersRef.current.find((p) => p.id === ev.casterId);
+    const target = ev.targetPlayerId
+      ? latestPlayersRef.current.find((p) => p.id === ev.targetPlayerId)
+      : null;
+    const casterName = caster?.nickname ?? CLASSES[ev.classId].name;
     triggerVfx(ev.classId, ev.targetPlayerId, ev.callout, {
-      casterName: caster?.nickname ?? CLASSES[ev.classId].name,
+      casterName,
       skillName: ev.skillName,
     });
+    showToast(
+      `⚡ ${casterName} → ${ev.skillName.toUpperCase()}${target ? ` (${target.nickname})` : ''}`,
+      'skill'
+    );
     if (ev.targetPlayerId && ev.damage) {
       spawnFloatingText(ev.targetPlayerId, `-${ev.damage} HP`, 'damage');
     }
@@ -379,10 +414,11 @@ export function App() {
     prevCommunityCountRef.current = nextLen;
   }, [activeRoom?.phase, activeRoom?.communityCards.length]);
 
-  // Detect ALL-IN transitions for any active player (Live & Demo) -> dramatic 16-bit ALL-IN cutscene
+  // Detect ALL-IN transitions + live multiplayer opponent action logs (raise/call/check/fold/all-in)
   useEffect(() => {
     if (!activeRoom || activeRoom.phase === 'lobby') {
       prevPlayersSnapRef.current = {};
+      prevRoomMetaRef.current = null;
       setAllInCutscene(null);
       return;
     }
@@ -394,15 +430,25 @@ export function App() {
       activeRoom.phase === 'river';
 
     const prevMap = prevPlayersSnapRef.current;
+    const prevMeta = prevRoomMetaRef.current;
+    const sameRound =
+      prevMeta !== null &&
+      prevMeta.roomCode === activeRoom.roomCode &&
+      prevMeta.roundNumber === activeRoom.roundNumber;
+
     if (isBettingPhase) {
+      let liveActionLogged = false;
+
       for (const p of activeRoom.players) {
         const prev = prevMap[p.id];
+        if (!prev) continue;
+
         const justWentAllIn =
-          prev &&
           prev.hp > 1 &&
           p.hp <= 1 &&
           p.status === 'active' &&
           p.currentBet > prev.currentBet;
+
         if (justWentAllIn) {
           const cutsceneKey = Date.now() + Math.floor(Math.random() * 1000);
           setAllInCutscene({
@@ -414,20 +460,76 @@ export function App() {
           });
           soundManager.playChipBurst(4, 0.85);
           triggerTableShake('light');
+          if (isLiveMode && sameRound) {
+            showToast(`🔥 ${p.nickname} ALL-IN (${p.currentBet})!`, 'allin');
+            liveActionLogged = true;
+          }
           window.setTimeout(() => {
             setAllInCutscene((curr) => (curr?.key === cutsceneKey ? null : curr));
           }, 1980);
           break;
         }
       }
+
+      // Live multiplayer 1-line action feed for other players' fold / raise / call / check
+      if (isLiveMode && sameRound && !liveActionLogged) {
+        for (const p of activeRoom.players) {
+          if (p.id === socketApi.playerId) continue;
+          const prev = prevMap[p.id];
+          if (!prev) continue;
+
+          if (prev.status !== 'folded' && p.status === 'folded') {
+            showToast(`${p.nickname} FOLD`, 'fold');
+            liveActionLogged = true;
+            break;
+          }
+          if (p.currentBet > prev.currentBet) {
+            const delta = p.currentBet - prev.currentBet;
+            if (p.currentBet > prevMeta.highestBet) {
+              const raiseBy = p.currentBet - prevMeta.highestBet;
+              showToast(`${p.nickname} RAISE +${raiseBy} (Bet ${p.currentBet})`, 'raise');
+            } else {
+              showToast(`${p.nickname} CALL ${delta}`, 'call');
+            }
+            liveActionLogged = true;
+            break;
+          }
+        }
+
+        if (
+          !liveActionLogged &&
+          prevMeta.activeTurnPlayerId &&
+          prevMeta.activeTurnPlayerId !== activeRoom.activeTurnPlayerId &&
+          prevMeta.activeTurnPlayerId !== socketApi.playerId
+        ) {
+          const prevActor = activeRoom.players.find((p) => p.id === prevMeta.activeTurnPlayerId);
+          const prevActorSnap = prevMap[prevMeta.activeTurnPlayerId];
+          if (
+            prevActor &&
+            prevActorSnap &&
+            prevActor.status === 'active' &&
+            prevActor.currentBet === prevActorSnap.currentBet
+          ) {
+            showToast(`${prevActor.nickname} CHECK`, 'check');
+          }
+        }
+      }
     }
 
     const nextSnap: Record<string, { hp: number; currentBet: number; status: string }> = {};
+    let maxBet = 0;
     for (const p of activeRoom.players) {
       nextSnap[p.id] = { hp: p.hp, currentBet: p.currentBet, status: p.status };
+      if (p.currentBet > maxBet) maxBet = p.currentBet;
     }
     prevPlayersSnapRef.current = nextSnap;
-  }, [activeRoom]);
+    prevRoomMetaRef.current = {
+      roomCode: activeRoom.roomCode,
+      roundNumber: activeRoom.roundNumber,
+      activeTurnPlayerId: activeRoom.activeTurnPlayerId,
+      highestBet: maxBet,
+    };
+  }, [activeRoom, isLiveMode, socketApi.playerId]);
 
   // Detect Round Start / Round Transition (Live & Demo) -> 16-bit "ROUND X — RONDE DIMULAI" cutscene
   useEffect(() => {
@@ -481,7 +583,19 @@ export function App() {
       if (!outcome) return;
 
       setAiSession(outcome.session);
-      showToast(outcome.toast);
+      const botToastTone: ActionToastTone =
+        outcome.callout === 'ALL IN!'
+          ? 'allin'
+          : outcome.actionType === 'skill'
+            ? 'skill'
+            : outcome.actionType === 'raise'
+              ? 'raise'
+              : outcome.actionType === 'call'
+                ? 'call'
+                : outcome.actionType === 'fold'
+                  ? 'fold'
+                  : 'check';
+      showToast(outcome.toast, botToastTone);
 
       if (outcome.actionType === 'skill' && outcome.vfxEvent) {
         const ev = outcome.vfxEvent;
@@ -740,21 +854,31 @@ export function App() {
       soundManager.play('card_deal', { volume: 0.65, pitchJitter: 0.05 });
       soundManager.play('player_hit', { volume: 0.3, pitchJitter: 0.05, delayMs: 50 });
       triggerTableEffect({ type: 'fold', callout: 'FOLD!' });
+      showToast(`${localPlayer.nickname} FOLD`, 'fold');
     } else if (action === 'raise' && amount) {
       soundManager.playChipBurst(3, 0.8);
       setBetAnimKey((k) => k + 1);
       setPotAnimKey((k) => k + 1);
-      triggerTableEffect({ type: 'raise', amount, callout: `RAISE +${amount}!` });
-      spawnFloatingText(localPlayer.id, `RAISE +${amount}`, 'status');
+      const isAllInBet = callAmount + amount >= Math.max(0, localPlayer.hp - 1);
+      triggerTableEffect({ type: 'raise', amount, callout: isAllInBet ? 'ALL-IN!' : `RAISE +${amount}!` });
+      spawnFloatingText(localPlayer.id, isAllInBet ? 'ALL-IN!' : `RAISE +${amount}`, 'status');
+      showToast(
+        isAllInBet
+          ? `🔥 ${localPlayer.nickname} ALL-IN (+${amount})!`
+          : `${localPlayer.nickname} RAISE +${amount}`,
+        isAllInBet ? 'allin' : 'raise'
+      );
     } else if (action === 'call' && callAmount > 0) {
       soundManager.playChipBurst(2, 0.75);
       setBetAnimKey((k) => k + 1);
       setPotAnimKey((k) => k + 1);
       triggerTableEffect({ type: 'call', amount: callAmount, callout: `CALL ${callAmount}!` });
       spawnFloatingText(localPlayer.id, `CALL ${callAmount}`, 'status');
+      showToast(`${localPlayer.nickname} CALL ${callAmount}`, 'call');
     } else {
       soundManager.play('card_deal', { volume: 0.65, pitchJitter: 0.05 });
       triggerTableEffect({ type: 'call', amount: 0, callout: 'CHECK!' });
+      showToast(`${localPlayer.nickname} CHECK`, 'check');
     }
 
     if (isLiveMode) {
@@ -791,7 +915,7 @@ export function App() {
     if (vfxEvent.heal && vfxEvent.heal > 0) {
       spawnFloatingText(HUMAN_PLAYER_ID, `+${vfxEvent.heal} HP`, 'heal');
     }
-    showToast(`${vfxEvent.skillName.toUpperCase()} DIAKTIFKAN!`);
+    showToast(`⚡ ${localPlayer.nickname} → ${vfxEvent.skillName.toUpperCase()}!`, 'skill');
   };
 
   const handleToggleSkillTarget = () => {
@@ -978,6 +1102,18 @@ export function App() {
             />
           </div>
 
+          {/* 1-Line Mini Action Toast / Log at top of table (visible on both mobile & desktop, never covers cards or HUD) */}
+          {actionToast && !victoryFinisher && !allInCutscene && !roundStartCutscene && !skillCutscene && (
+            <div
+              key={`action-toast-${actionToast.key}`}
+              role="status"
+              aria-live="polite"
+              className={`pointer-events-none absolute left-1/2 top-1.5 sm:top-3 z-40 -translate-x-1/2 border-2 px-2.5 py-0.5 sm:px-3.5 sm:py-1 font-pixel-title text-[8px] sm:text-[11px] tracking-wider whitespace-nowrap max-w-[92vw] sm:max-w-[540px] truncate shadow-[0_3px_0_#000] animate-showdown-card-in ${ACTION_TOAST_STYLE[actionToast.tone]}`}
+            >
+              <span className="pixel-text-outline">{actionToast.text}</span>
+            </div>
+          )}
+
           <div className="relative z-10 flex items-center justify-center pt-6 pb-8 sm:pt-16 sm:pb-14">
             <CenterTable
               communityCards={roomState.communityCards}
@@ -992,11 +1128,6 @@ export function App() {
               vfxKey={vfxKey}
               tableEffect={tableEffect}
               isAllInRunout={Boolean(roomState.isAllInRunout)}
-              mobileToast={
-                toast && !victoryFinisher && !allInCutscene && !roundStartCutscene && !skillCutscene
-                  ? toast
-                  : null
-              }
             />
           </div>
         </div>
@@ -1011,13 +1142,6 @@ export function App() {
 
       {/* FULL-STAGE CLASS-SKILL VICTORY FINISHER OVERLAY (non-blocking beam, VFX sweep, chip burst, VICTORY banner) */}
       <VictoryFinisher finisher={victoryFinisher} />
-
-      {/* Desktop Action Feedback Toast (mobile renders cleanly inside CenterTable below cards) */}
-      {toast && !victoryFinisher && !allInCutscene && !roundStartCutscene && !skillCutscene && (
-        <div className="hidden sm:block pointer-events-none fixed left-1/2 top-16 z-50 -translate-x-1/2 pixel-panel-active px-3 py-1.5 font-pixel-title text-xs text-[#FFE45E] whitespace-nowrap">
-          {toast}
-        </div>
-      )}
 
       {/* SOLID FULL-WIDTH BOTTOM HUD BAR */}
       <PlayerHud

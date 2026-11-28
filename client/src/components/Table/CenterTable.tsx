@@ -26,7 +26,6 @@ interface CenterTableProps {
   tableCallout?: { text: string; key: number } | null;
   tableEffect?: TableActionEffect | null;
   isAllInRunout?: boolean;
-  mobileToast?: string | null;
 }
 
 const POT_CHIP_ARCS: ReadonlyArray<{
@@ -60,7 +59,6 @@ export function CenterTable({
   tableCallout = null,
   tableEffect = null,
   isAllInRunout = false,
-  mobileToast = null,
 }: CenterTableProps) {
   const slots = [0, 1, 2, 3, 4];
   const effectTheme = tableEffect?.classId ? CLASS_VFX_THEMES[tableEffect.classId] : null;
@@ -255,13 +253,6 @@ export function CenterTable({
           className="pointer-events-none absolute left-1/2 -top-6 sm:top-1/2 z-40 border-[3px] border-[#090B12] bg-[#2D1048]/95 px-2.5 py-0.5 sm:px-3 sm:py-1 font-pixel-title text-[10px] sm:text-base text-[#F5D0FE] whitespace-nowrap shadow-[0_0_18px_rgba(192,132,252,0.85),0_4px_0_#000] animate-callout-badge"
         >
           <span className="pixel-text-outline">{tableCallout.text}</span>
-        </div>
-      )}
-
-      {/* Mobile-only Action Toast tucked cleanly below BET / cards (never covering Opponents, POT, or cards) */}
-      {mobileToast && (
-        <div className="sm:hidden pointer-events-none absolute left-1/2 -bottom-7 z-40 -translate-x-1/2 pixel-panel-active px-2.5 py-0.5 font-pixel-title text-[8px] text-[#FFE45E] whitespace-nowrap max-w-[92vw] truncate">
-          {mobileToast}
         </div>
       )}
 
