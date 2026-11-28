@@ -13,6 +13,7 @@ interface OpponentPanelProps {
   player: PlayerState;
   isDealer: boolean;
   isActiveTurn: boolean;
+  isThinking?: boolean;
   isWinner?: boolean;
   secondsLeft: number;
   isHit?: boolean;
@@ -30,6 +31,7 @@ export function OpponentPanel({
   player,
   isDealer,
   isActiveTurn,
+  isThinking = false,
   isWinner = false,
   secondsLeft,
   isHit = false,
@@ -111,10 +113,10 @@ export function OpponentPanel({
         );
       })()}
 
-      {/* Active Turn Countdown Bar cleanly above panel (zero overlap) */}
+      {/* Active Turn Countdown Bar cleanly above panel (with subtle THINKING... status when AI is deciding) */}
       {isActiveTurn && !isKO && (
         <div
-          className={`w-full h-3.5 sm:h-4 bg-[#10131C] border-2 border-[#090B12] overflow-hidden shadow-[0_2px_0_#000] ${
+          className={`relative w-full h-3.5 sm:h-4 bg-[#10131C] border-2 border-[#090B12] overflow-hidden shadow-[0_2px_0_#000] ${
             isUrgent ? 'animate-timer-urgent-shake' : ''
           }`}
         >
@@ -124,6 +126,11 @@ export function OpponentPanel({
             }`}
             style={{ width: `${timerPct}%` }}
           />
+          {isThinking && !isFolded && (
+            <span className="pixel-text-outline absolute inset-0 flex items-center justify-center font-pixel-title text-[6px] sm:text-[8px] text-[#FFFBEB] tracking-widest animate-pulse">
+              THINKING...
+            </span>
+          )}
         </div>
       )}
 
@@ -133,7 +140,13 @@ export function OpponentPanel({
           isWinner && !isKO
             ? 'pixel-panel-active ring-2 ring-[#FFE45E]'
             : isActiveTurn && !isKO
-              ? `pixel-panel-active ${isUrgent ? 'animate-timer-urgent-shake' : ''}`
+              ? `pixel-panel-active ${
+                  isUrgent
+                    ? 'animate-timer-urgent-shake'
+                    : isThinking
+                      ? 'ring-2 ring-[#FFE45E]/85 shadow-[0_0_16px_rgba(255,228,94,0.45)]'
+                      : ''
+                }`
               : 'pixel-panel'
         } ${isKO ? 'opacity-65 saturate-50' : isFolded ? 'opacity-65 saturate-75' : ''}`}
       >

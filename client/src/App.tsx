@@ -61,6 +61,16 @@ const ACTION_TOAST_STYLE: Record<ActionToastTone, string> = {
   info: 'bg-[#181D2D]/95 border-[#F2B84B] text-[#FFE45E]',
 };
 
+// Natural pacing constants for VS AI mode so players can comfortably follow every bot move & phase change
+const AI_PRE_THINK_AFTER_HUMAN_MS = 260;
+const AI_PRE_THINK_BETWEEN_BOTS_MS = 520;
+const AI_PRE_THINK_AFTER_SKILL_MS = 1050;
+const AI_PRE_THINK_PHASE_CHANGE_MS = 950;
+const AI_PRE_THINK_ROUND_START_MS = 1200;
+const AI_THINK_BASE_MS = 1150;
+const AI_THINK_JITTER_MS = 550;
+const AI_ALLIN_RUNOUT_STEP_MS = 1250;
+
 export function App() {
   const socketApi = useGameSocket();
   const [vsAiMode, setVsAiMode] = useState(false);
@@ -89,7 +99,15 @@ export function App() {
   const [roundStartCutscene, setRoundStartCutscene] = useState<RoundStartCutsceneState | null>(null);
   const [skillCutscene, setSkillCutscene] = useState<SkillCutsceneState | null>(null);
   const [actionToast, setActionToast] = useState<ActionLogToast | null>(null);
+  const [thinkingBotId, setThinkingBotId] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+  const aiAuxTimersRef = useRef<Set<number>>(new Set());
+  const aiPacingMetaRef = useRef<{
+    roundNumber: number;
+    phase: string;
+    lastActorWasBot: boolean;
+    lastWasSkill: boolean;
+  }>({ roundNumber: 0, phase: 'lobby', lastActorWasBot: false, lastWasSkill: false });
   const lastUrgentBeepSecondRef = useRef<number | null>(null);
   const shakeTimerRef = useRef<number | null>(null);
   const lastFinisherKeyRef = useRef<string | null>(null);
@@ -139,6 +157,30 @@ export function App() {
     };
     setVsAiChatMessages((prev) => [...prev.slice(-29), msg]);
   };
+
+  const clearAiAuxTimers = () => {
+    for (const id of aiAuxTimersRef.current) {
+      window.clearTimeout(id);
+    }
+    aiAuxTimersRef.current.clear();
+  };
+
+  const scheduleAiAuxTimer = (fn: () => void, delayMs: number) => {
+    const id = window.setTimeout(() => {
+      aiAuxTimersRef.current.delete(id);
+      fn();
+    }, delayMs);
+    aiAuxTimersRef.current.add(id);
+    return id;
+  };
+
+  useEffect(() => {
+    return () => {
+      clearAiAuxTimers();
+      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+      if (shakeTimerRef.current) window.clearTimeout(shakeTimerRef.current);
+    };
+  }, []);
 
   const showToast = (text: string, tone: ActionToastTone = 'info') => {
     if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
@@ -344,7 +386,7 @@ export function App() {
       // In VS AI mode, let a winning AI bot occasionally celebrate with a fitting emote/quip
       if (vsAiMode && primaryWinner && primaryWinner.id !== HUMAN_PLAYER_ID && Math.random() < 0.7) {
         const reaction = pickBotReaction('bot_win');
-        window.setTimeout(() => {
+        scheduleAiAuxTimer(() => {
           pushVsAiChatMessage(primaryWinner, reaction);
         }, 550);
       }
@@ -562,9 +604,12 @@ export function App() {
     return () => window.clearTimeout(timer);
   }, [activeRoom?.roomCode, activeRoom?.roundNumber, activeRoom?.phase]);
 
-  // VS AI Mode: Automatic AI Bot Turn Scheduler (natural thinking pause + skills + poker decisions)
+  // VS AI Mode: Natural-paced AI Bot Turn Scheduler (breathing gap + THINKING... indicator + skill/phase pauses)
   useEffect(() => {
-    if (!vsAiMode || !aiSession) return;
+    if (!vsAiMode || !aiSession) {
+      setThinkingBotId(null);
+      return;
+    }
     const { room } = aiSession;
     if (
       room.isAllInRunout ||
@@ -572,74 +617,117 @@ export function App() {
       room.phase === 'game_over' ||
       room.phase === 'lobby'
     ) {
+      setThinkingBotId(null);
       return;
     }
     const activeId = room.activeTurnPlayerId;
-    if (!activeId || activeId === HUMAN_PLAYER_ID) return;
+    if (!activeId || activeId === HUMAN_PLAYER_ID) {
+      setThinkingBotId(null);
+      aiPacingMetaRef.current = {
+        roundNumber: room.roundNumber,
+        phase: room.phase,
+        lastActorWasBot: false,
+        lastWasSkill: false,
+      };
+      return;
+    }
 
-    const thinkDelayMs = 900 + Math.floor(Math.random() * 420);
-    const timer = window.setTimeout(() => {
-      const outcome = executeBotTurn(aiSession);
-      if (!outcome) return;
+    const meta = aiPacingMetaRef.current;
+    const isNewRound = meta.roundNumber !== room.roundNumber;
+    const isPhaseChange = !isNewRound && meta.phase !== room.phase;
 
-      setAiSession(outcome.session);
-      const botToastTone: ActionToastTone =
-        outcome.callout === 'ALL IN!'
-          ? 'allin'
-          : outcome.actionType === 'skill'
-            ? 'skill'
-            : outcome.actionType === 'raise'
-              ? 'raise'
-              : outcome.actionType === 'call'
-                ? 'call'
-                : outcome.actionType === 'fold'
-                  ? 'fold'
-                  : 'check';
-      showToast(outcome.toast, botToastTone);
+    let preThinkMs = AI_PRE_THINK_AFTER_HUMAN_MS;
+    if (isNewRound) {
+      preThinkMs = AI_PRE_THINK_ROUND_START_MS;
+    } else if (meta.lastWasSkill) {
+      preThinkMs = AI_PRE_THINK_AFTER_SKILL_MS;
+    } else if (isPhaseChange) {
+      preThinkMs = AI_PRE_THINK_PHASE_CHANGE_MS;
+    } else if (meta.lastActorWasBot) {
+      preThinkMs = AI_PRE_THINK_BETWEEN_BOTS_MS;
+    }
 
-      if (outcome.actionType === 'skill' && outcome.vfxEvent) {
-        const ev = outcome.vfxEvent;
-        triggerVfx(ev.classId, ev.targetPlayerId, ev.callout, {
-          casterName: outcome.actorName,
-          skillName: ev.skillName,
-        });
-        if (ev.targetPlayerId && ev.damage) {
-          spawnFloatingText(ev.targetPlayerId, `-${ev.damage} HP`, 'damage');
-        }
-        if (ev.heal && ev.heal > 0) {
-          spawnFloatingText(ev.casterId, `+${ev.heal} HP`, 'heal');
-        }
-      } else if (outcome.actionType === 'raise') {
-        soundManager.playChipBurst(3, 0.78);
-        setPotAnimKey((k) => k + 1);
-        triggerTableEffect({ type: 'raise', amount: outcome.amount, callout: outcome.callout });
-        spawnFloatingText(outcome.actorId, outcome.callout, 'status');
-        const botPlayer = outcome.session.room.players.find((p) => p.id === outcome.actorId);
-        if (botPlayer && ((outcome.amount ?? 0) >= 15 || outcome.callout === 'ALL IN!') && Math.random() < 0.45) {
-          pushVsAiChatMessage(botPlayer, pickBotReaction('bot_raise'));
-        }
-      } else if (outcome.actionType === 'call') {
-        soundManager.playChipBurst(2, 0.72);
-        setPotAnimKey((k) => k + 1);
-        triggerTableEffect({ type: 'call', amount: outcome.amount, callout: outcome.callout });
-        spawnFloatingText(outcome.actorId, outcome.callout, 'status');
-      } else if (outcome.actionType === 'check') {
-        soundManager.play('card_deal', { volume: 0.6, pitchJitter: 0.05 });
-        triggerTableEffect({ type: 'call', amount: 0, callout: outcome.callout });
-      } else if (outcome.actionType === 'fold') {
-        soundManager.play('card_deal', { volume: 0.62, pitchJitter: 0.06 });
-        triggerTableEffect({ type: 'fold', callout: outcome.callout });
-        const botPlayer = outcome.session.room.players.find((p) => p.id === outcome.actorId);
-        if (botPlayer && Math.random() < 0.35) {
-          pushVsAiChatMessage(botPlayer, pickBotReaction('bot_fold'));
-        }
-      }
-    }, thinkDelayMs);
+    const thinkDurationMs = AI_THINK_BASE_MS + Math.floor(Math.random() * AI_THINK_JITTER_MS);
 
-    return () => window.clearTimeout(timer);
+    let actionTimer: number | null = null;
+    const thinkStartTimer = window.setTimeout(() => {
+      setThinkingBotId(activeId);
+
+      actionTimer = window.setTimeout(() => {
+        setThinkingBotId(null);
+        const outcome = executeBotTurn(aiSession);
+        if (!outcome) return;
+
+        aiPacingMetaRef.current = {
+          roundNumber: outcome.session.room.roundNumber,
+          phase: outcome.session.room.phase,
+          lastActorWasBot: true,
+          lastWasSkill: outcome.actionType === 'skill',
+        };
+
+        setAiSession(outcome.session);
+        const botToastTone: ActionToastTone =
+          outcome.callout === 'ALL IN!'
+            ? 'allin'
+            : outcome.actionType === 'skill'
+              ? 'skill'
+              : outcome.actionType === 'raise'
+                ? 'raise'
+                : outcome.actionType === 'call'
+                  ? 'call'
+                  : outcome.actionType === 'fold'
+                    ? 'fold'
+                    : 'check';
+        showToast(outcome.toast, botToastTone);
+
+        if (outcome.actionType === 'skill' && outcome.vfxEvent) {
+          const ev = outcome.vfxEvent;
+          triggerVfx(ev.classId, ev.targetPlayerId, ev.callout, {
+            casterName: outcome.actorName,
+            skillName: ev.skillName,
+          });
+          if (ev.targetPlayerId && ev.damage) {
+            spawnFloatingText(ev.targetPlayerId, `-${ev.damage} HP`, 'damage');
+          }
+          if (ev.heal && ev.heal > 0) {
+            spawnFloatingText(ev.casterId, `+${ev.heal} HP`, 'heal');
+          }
+        } else if (outcome.actionType === 'raise') {
+          soundManager.playChipBurst(3, 0.78);
+          setPotAnimKey((k) => k + 1);
+          triggerTableEffect({ type: 'raise', amount: outcome.amount, callout: outcome.callout });
+          spawnFloatingText(outcome.actorId, outcome.callout, 'status');
+          const botPlayer = outcome.session.room.players.find((p) => p.id === outcome.actorId);
+          if (botPlayer && ((outcome.amount ?? 0) >= 15 || outcome.callout === 'ALL IN!') && Math.random() < 0.45) {
+            pushVsAiChatMessage(botPlayer, pickBotReaction('bot_raise'));
+          }
+        } else if (outcome.actionType === 'call') {
+          soundManager.playChipBurst(2, 0.72);
+          setPotAnimKey((k) => k + 1);
+          triggerTableEffect({ type: 'call', amount: outcome.amount, callout: outcome.callout });
+          spawnFloatingText(outcome.actorId, outcome.callout, 'status');
+        } else if (outcome.actionType === 'check') {
+          soundManager.play('card_deal', { volume: 0.6, pitchJitter: 0.05 });
+          triggerTableEffect({ type: 'call', amount: 0, callout: outcome.callout });
+        } else if (outcome.actionType === 'fold') {
+          soundManager.play('card_deal', { volume: 0.62, pitchJitter: 0.06 });
+          triggerTableEffect({ type: 'fold', callout: outcome.callout });
+          const botPlayer = outcome.session.room.players.find((p) => p.id === outcome.actorId);
+          if (botPlayer && Math.random() < 0.35) {
+            pushVsAiChatMessage(botPlayer, pickBotReaction('bot_fold'));
+          }
+        }
+      }, thinkDurationMs);
+    }, preThinkMs);
+
+    return () => {
+      window.clearTimeout(thinkStartTimer);
+      if (actionTimer !== null) window.clearTimeout(actionTimer);
+      setThinkingBotId(null);
+    };
   }, [vsAiMode, aiSession]);
 
-  // VS AI Mode: All-In Auto-Runout Stepper (opens remaining streets with staggered card flips -> Showdown)
+  // VS AI Mode: All-In Auto-Runout Stepper (opens remaining streets with comfortable dramatic cadence -> Showdown)
   useEffect(() => {
     if (!vsAiMode || !aiSession) return;
     const { room } = aiSession;
@@ -649,7 +737,7 @@ export function App() {
 
     const timer = window.setTimeout(() => {
       setAiSession((prev) => (prev ? stepAiMatchRunout(prev) : prev));
-    }, 850);
+    }, AI_ALLIN_RUNOUT_STEP_MS);
 
     return () => window.clearTimeout(timer);
   }, [vsAiMode, aiSession]);
@@ -774,6 +862,14 @@ export function App() {
         onRerollClass={socketApi.rerollClass}
         onStartGame={socketApi.startGame}
         onStartVsAi={(nickname, botCount, preferredClass, botRoster) => {
+          clearAiAuxTimers();
+          setThinkingBotId(null);
+          aiPacingMetaRef.current = {
+            roundNumber: 0,
+            phase: 'lobby',
+            lastActorWasBot: false,
+            lastWasSkill: false,
+          };
           const cleanName = nickname.trim().slice(0, 16) || 'Player';
           setVsAiConfig({ nickname: cleanName, botCount, preferredClass, botRoster });
           setAiSession(createAiMatchSession(cleanName, botCount, preferredClass, botRoster));
@@ -841,7 +937,7 @@ export function App() {
         : ('human_text' as const);
       const reply = pickBotReaction(trigger);
       const delay = 900 + Math.floor(Math.random() * 650);
-      window.setTimeout(() => {
+      scheduleAiAuxTimer(() => {
         pushVsAiChatMessage(responder, reply);
       }, delay);
     }
@@ -971,6 +1067,8 @@ export function App() {
   };
 
   const handleNextRoundOrClose = () => {
+    clearAiAuxTimers();
+    setThinkingBotId(null);
     setVictoryFinisher(null);
     if (isLiveMode) {
       socketApi.nextRound();
@@ -997,6 +1095,8 @@ export function App() {
     roomState.phase === 'game_over';
 
   const handleExitToLobby = () => {
+    clearAiAuxTimers();
+    setThinkingBotId(null);
     setVictoryFinisher(null);
     setSkillCutscene(null);
     if (isLiveMode) {
@@ -1075,6 +1175,7 @@ export function App() {
                 player={opp}
                 isDealer={roomState.dealerIndex === playerGlobalIndex}
                 isActiveTurn={roomState.activeTurnPlayerId === opp.id && !roomState.isAllInRunout}
+                isThinking={vsAiMode && thinkingBotId === opp.id && !roomState.isAllInRunout}
                 isWinner={activeWinnerIds.includes(opp.id)}
                 secondsLeft={secondsLeft}
                 isHit={Boolean(hitPlayerIds[opp.id])}
@@ -1180,6 +1281,14 @@ export function App() {
           lastCombatResult={roomState.lastCombatResult}
           canRestart={!isLiveMode || roomState.hostId === myId}
           onRestart={() => {
+            clearAiAuxTimers();
+            setThinkingBotId(null);
+            aiPacingMetaRef.current = {
+              roundNumber: 0,
+              phase: 'lobby',
+              lastActorWasBot: false,
+              lastWasSkill: false,
+            };
             setVictoryFinisher(null);
             if (isLiveMode) {
               socketApi.startGame();
@@ -1197,14 +1306,7 @@ export function App() {
               setSecondsLeft(TURN_TIMER_SECONDS);
             }
           }}
-          onBackToLobby={() => {
-            setVictoryFinisher(null);
-            if (isLiveMode) socketApi.leaveRoom();
-            else {
-              setVsAiMode(false);
-              setAiSession(null);
-            }
-          }}
+          onBackToLobby={handleExitToLobby}
         />
       )}
     </div>
