@@ -3,13 +3,16 @@ import {
   CLASSES,
   SMALL_BLIND_COST,
   TURN_TIMER_SECONDS,
+  type ChatMessagePayload,
   type ClassId,
+  type EmoteId,
   type PlayerActionType,
   type PlayerState,
 } from '@crimson-holdem/shared';
 import { SpritePortrait } from '../shared/SpritePortrait';
 import { PixelCard } from '../shared/PixelCard';
 import { EMOTE_MAP, type PlayerChatBubble } from '../shared/emoteConfig';
+import { ChatEmotePanel } from '../Table/ChatEmotePanel';
 import type { FloatingCombatText } from '../Opponents/OpponentPanel';
 import type { HandOddsResult } from '../../utils/handOdds';
 import { soundManager } from '../../utils/soundManager';
@@ -24,10 +27,12 @@ interface PlayerHudProps {
   isHit?: boolean;
   floatingText?: FloatingCombatText | null;
   chatBubble?: PlayerChatBubble | null;
+  chatMessages?: ChatMessagePayload[];
   handOdds?: HandOddsResult | null;
   skillTargetingActive: boolean;
   onAction: (action: PlayerActionType, amount?: number) => void;
   onToggleSkillTarget: () => void;
+  onSendChat?: (payload: { text?: string; emote?: EmoteId }) => void;
   onBackToLobby?: () => void;
 }
 
@@ -51,10 +56,12 @@ export function PlayerHud({
   isHit = false,
   floatingText = null,
   chatBubble = null,
+  chatMessages = [],
   handOdds = null,
   skillTargetingActive,
   onAction,
   onToggleSkillTarget,
+  onSendChat,
   onBackToLobby,
 }: PlayerHudProps) {
   const [raiseArmed, setRaiseArmed] = useState(false);
@@ -170,12 +177,16 @@ export function PlayerHud({
         : 'bg-[#1B2232] text-[#F1F5F9] border-[#64748B] shadow-[0_3px_0_#000]';
 
   return (
-    <footer className="relative z-40 w-full bg-[#131724] border-t-[4px] border-[#080A11] shadow-[inset_0_3px_0_#2D364F,0_-8px_22px_rgba(0,0,0,0.76)] px-2 py-2 sm:px-4 sm:py-2.5">
+    <footer
+      className={`relative z-40 w-full bg-[#131724] border-t-[4px] border-[#080A11] shadow-[inset_0_3px_0_#2D364F,0_-8px_22px_rgba(0,0,0,0.76)] px-2 py-2 sm:px-4 sm:py-2.5 ${
+        onSendChat ? 'md:pr-[108px]' : ''
+      }`}
+    >
       <div className="mx-auto w-full max-w-[1480px] flex flex-col md:flex-row items-stretch md:items-end justify-between gap-2 sm:gap-3.5">
         {/* LEFT + CENTER-LEFT GROUP: Status Panel + Fanned Hole Cards */}
-        <div className="flex items-end justify-between md:justify-start gap-2 sm:gap-4 md:gap-5">
+        <div className="flex items-end justify-between md:justify-start gap-2 sm:gap-4 md:gap-4 lg:gap-5">
           {/* 1. Player Status Panel (Bottom-Left) with clean separated Countdown Bar on top */}
-          <div className="relative flex-1 min-w-0 max-w-[265px] sm:max-w-[330px] md:w-[320px] lg:w-[348px] flex flex-col gap-1.5">
+          <div className="relative flex-1 min-w-0 max-w-[265px] sm:max-w-[330px] md:w-[270px] lg:w-[325px] xl:w-[348px] flex flex-col gap-1.5">
             {/* Brief 16-bit Chat / Emote Bubble above Player Avatar */}
             {chatBubble && (() => {
               const em = chatBubble.emote ? EMOTE_MAP[chatBubble.emote] : null;
@@ -416,7 +427,7 @@ export function PlayerHud({
                     faceDown={!card}
                     size="lg"
                     animate="deal"
-                    className="!w-[76px] !h-[108px] sm:!w-[94px] sm:!h-[132px] md:!w-[108px] md:!h-[152px]"
+                    className="!w-[76px] !h-[108px] sm:!w-[94px] sm:!h-[132px] md:!w-[92px] md:!h-[130px] lg:!w-[108px] lg:!h-[152px]"
                   />
                 </div>
               ))}
@@ -433,18 +444,27 @@ export function PlayerHud({
                 ELIMINATED — MENONTON PERTANDINGAN
               </span>
             </div>
-            {onBackToLobby && (
-              <button
-                type="button"
-                onClick={() => {
-                  soundManager.play('card_deal', { volume: 0.55 });
-                  onBackToLobby();
-                }}
-                className="w-full sm:w-auto pixel-btn bg-[#C48A2B] px-4 py-2 font-pixel-title text-[9px] sm:text-[10px] text-[#FFFBEB] tracking-wider shrink-0"
-              >
-                <span className="pixel-text-outline">KEMBALI KE LOBBY</span>
-              </button>
-            )}
+            <div className="w-full sm:w-auto flex items-center justify-between sm:justify-end gap-2">
+              {onSendChat && (
+                <ChatEmotePanel
+                  messages={chatMessages}
+                  localPlayerId={player.id}
+                  onSendChat={onSendChat}
+                />
+              )}
+              {onBackToLobby && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundManager.play('card_deal', { volume: 0.55 });
+                    onBackToLobby();
+                  }}
+                  className="flex-1 sm:flex-none pixel-btn bg-[#C48A2B] px-4 py-2 font-pixel-title text-[9px] sm:text-[10px] text-[#FFFBEB] tracking-wider shrink-0"
+                >
+                  <span className="pixel-text-outline">KEMBALI KE LOBBY</span>
+                </button>
+              )}
+            </div>
           </div>
         ) : (
         <div className="relative w-full md:w-auto flex flex-col items-stretch md:items-end gap-1.5 sm:gap-2">
@@ -585,13 +605,23 @@ export function PlayerHud({
             </div>
           )}
 
-          {/* Framed 16-bit Quick-Raise Tray perched cleanly above the action buttons */}
-          <div
-            key={`tray-${trayFlashKey}`}
-            className={`md:-mt-8 self-end pixel-quick-tray px-2 py-1 sm:px-2.5 sm:py-1.5 flex flex-wrap items-center justify-end gap-1 sm:gap-1.5 ${
-              trayFlashKey > 0 ? 'animate-tray-pop' : ''
-            } ${raiseArmed && canRaise ? 'border-[#FFE45E] shadow-[inset_0_0_0_2px_#A16207,0_0_14px_rgba(255,228,94,0.5),0_4px_0_rgba(0,0,0,0.78)]' : ''}`}
-          >
+          {/* Top Utility Row above action buttons: thumb-friendly Chat on mobile left + Quick-Raise Tray on right (Chat pins to bottom-right on md+) */}
+          <div className="w-full md:w-auto flex items-center justify-between md:justify-end gap-1.5">
+            {onSendChat && (
+              <ChatEmotePanel
+                messages={chatMessages}
+                localPlayerId={player.id}
+                onSendChat={onSendChat}
+              />
+            )}
+
+            {/* Framed 16-bit Quick-Raise Tray perched cleanly above the action buttons */}
+            <div
+              key={`tray-${trayFlashKey}`}
+              className={`md:-mt-8 ml-auto pixel-quick-tray px-1.5 py-1 sm:px-2.5 sm:py-1.5 flex flex-wrap items-center justify-end gap-1 sm:gap-1.5 ${
+                trayFlashKey > 0 ? 'animate-tray-pop' : ''
+              } ${raiseArmed && canRaise ? 'border-[#FFE45E] shadow-[inset_0_0_0_2px_#A16207,0_0_14px_rgba(255,228,94,0.5),0_4px_0_rgba(0,0,0,0.78)]' : ''}`}
+            >
             {raiseArmed && canRaise && (
               <span className="hidden sm:inline-block font-pixel-title text-[9px] text-[#FFE45E] tracking-wider pr-0.5 pixel-text-outline">
                 RAISE
@@ -655,6 +685,7 @@ export function PlayerHud({
                 ✕
               </button>
             )}
+            </div>
           </div>
 
           {/* 4 Chunky Arcade-Bevel Action Buttons (generous vertical padding so labels never touch borders) */}
@@ -669,7 +700,7 @@ export function PlayerHud({
                 flashActionButton('fold');
                 onAction('fold');
               }}
-              className={`pixel-btn min-h-[54px] sm:min-h-[60px] sm:min-w-[104px] lg:min-w-[118px] bg-[#962834] px-1.5 sm:px-3.5 py-2.5 font-pixel-title text-[10px] sm:text-sm md:text-base text-[#FFF5F5] tracking-wider ${
+              className={`pixel-btn min-h-[54px] sm:min-h-[60px] md:min-w-[86px] lg:min-w-[106px] xl:min-w-[118px] bg-[#962834] px-1.5 sm:px-3 py-2.5 font-pixel-title text-[10px] sm:text-sm md:text-sm lg:text-base text-[#FFF5F5] tracking-wider ${
                 flashingBtn === 'fold' ? 'animate-btn-pixel-flash' : ''
               }`}
             >
@@ -686,7 +717,7 @@ export function PlayerHud({
                 flashActionButton('call');
                 onAction(callAmount > 0 ? 'call' : 'check');
               }}
-              className={`pixel-btn min-h-[54px] sm:min-h-[60px] sm:min-w-[110px] lg:min-w-[124px] bg-[#366948] px-1.5 sm:px-3.5 py-2.5 font-pixel-title text-[10px] sm:text-sm md:text-base text-[#F0FFF4] tracking-wider ${
+              className={`pixel-btn min-h-[54px] sm:min-h-[60px] md:min-w-[90px] lg:min-w-[110px] xl:min-w-[124px] bg-[#366948] px-1.5 sm:px-3 py-2.5 font-pixel-title text-[10px] sm:text-sm md:text-sm lg:text-base text-[#F0FFF4] tracking-wider ${
                 flashingBtn === 'call' ? 'animate-btn-pixel-flash' : ''
               }`}
             >
@@ -707,7 +738,7 @@ export function PlayerHud({
                   handleOpenCustomPopup();
                 }
               }}
-              className={`pixel-btn min-h-[54px] sm:min-h-[60px] sm:min-w-[108px] lg:min-w-[122px] px-1.5 sm:px-3.5 py-2.5 font-pixel-title text-[10px] sm:text-sm md:text-base tracking-wider ${
+              className={`pixel-btn min-h-[54px] sm:min-h-[60px] md:min-w-[88px] lg:min-w-[108px] xl:min-w-[122px] px-1.5 sm:px-3 py-2.5 font-pixel-title text-[10px] sm:text-sm md:text-sm lg:text-base tracking-wider ${
                 raiseArmed
                   ? 'bg-[#E5A93B] text-[#1C0F04] ring-2 ring-[#FEF08A] shadow-[inset_3px_3px_0_rgba(255,255,255,0.5),0_0_18px_rgba(255,228,94,0.75),0_5px_0_#090A10]'
                   : 'bg-[#8C6326] text-[#FFFBEB]'
@@ -729,7 +760,7 @@ export function PlayerHud({
                 onToggleSkillTarget();
               }}
               title={`${classDef.skillName} (${classDef.skillManaCost} MP)`}
-              className={`pixel-btn min-h-[54px] sm:min-h-[60px] sm:min-w-[110px] lg:min-w-[126px] px-1.5 sm:px-3.5 py-2.5 flex flex-col items-center justify-center gap-1 leading-none ${
+              className={`pixel-btn min-h-[54px] sm:min-h-[60px] md:min-w-[90px] lg:min-w-[110px] xl:min-w-[126px] px-1.5 sm:px-3 py-2.5 flex flex-col items-center justify-center gap-1 leading-none ${
                 skillTargetingActive
                   ? 'bg-[#38BDF8] text-[#082032] border-[#E0F2FE] shadow-[0_0_22px_rgba(56,189,248,1),0_5px_0_#090A10]'
                   : canUseSkill

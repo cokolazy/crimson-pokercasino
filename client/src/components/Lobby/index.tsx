@@ -158,7 +158,7 @@ export function Lobby({
   const canStart = Boolean(roomState && isHost && roomState.players.length >= MIN_PLAYERS);
 
   return (
-    <div className="relative flex min-h-dvh w-screen flex-col items-center justify-center p-3 sm:p-6 overflow-y-auto bg-[#120A14]">
+    <div className="relative flex min-h-dvh w-screen flex-col items-center justify-start sm:justify-center px-2.5 py-2 sm:p-6 overflow-y-auto bg-[#120A14]">
       {/* Animated 16-Bit Dark-Fantasy Casino Pixel-Art Wallpaper + Scrim */}
       <CasinoWallpaper />
 
@@ -184,31 +184,31 @@ export function Lobby({
         </div>
       )}
 
-      <div className="relative z-10 w-full max-w-3xl flex flex-col gap-4">
-        {/* Title Banner */}
-        <div className="pixel-panel-active px-4 py-4 sm:px-6 sm:py-5 text-center bg-[#181B29]/95">
-          <div className="flex items-center justify-center gap-2 mb-2">
+      <div className="relative z-10 w-full max-w-3xl flex flex-col gap-2 sm:gap-4 my-auto">
+        {/* Title Banner (compact on mobile <640px so Mode VS AI fits in one screen) */}
+        <div className="pixel-panel-active px-3 py-2 sm:px-6 sm:py-5 text-center bg-[#181B29]/95">
+          <div className="flex items-center justify-center gap-1.5 sm:gap-2 mb-0.5 sm:mb-2">
             <img
               src="/assets/ui/dealer_coin.png"
               alt="Dealer Coin"
-              className="w-7 h-7 sm:w-8 sm:h-8 pixelated"
+              className="w-5 h-5 sm:w-8 sm:h-8 pixelated"
             />
-            <h1 className="font-pixel-title text-base sm:text-2xl text-[#FFE45E] tracking-widest drop-shadow-[0_3px_0_#000]">
+            <h1 className="font-pixel-title text-xs sm:text-2xl text-[#FFE45E] tracking-widest drop-shadow-[0_3px_0_#000]">
               CRIMSON HOLD&apos;EM
             </h1>
             <img
               src="/assets/ui/pot_chips.png"
               alt="Chips"
-              className="w-10 h-6 sm:w-12 sm:h-7 object-contain pixelated"
+              className="w-7 h-4 sm:w-12 sm:h-7 object-contain pixelated"
             />
           </div>
-          <p className="font-pixel-ui text-[11px] sm:text-xs text-[#CBD5E1]">
+          <p className="hidden sm:block font-pixel-ui text-xs text-[#CBD5E1]">
             16-BIT PIXEL RPG TEXAS HOLD&apos;EM — MULTIPLAYER ARENA
           </p>
 
-          <div className="mt-3 flex items-center justify-center gap-2">
+          <div className="mt-1 sm:mt-3 flex flex-wrap items-center justify-center gap-1.5 sm:gap-2">
             <span
-              className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 border-2 border-[#0B0D14] text-[10px] font-pixel-title ${
+              className={`inline-flex items-center gap-1.5 px-2 py-0.5 border-2 border-[#0B0D14] text-[9px] sm:text-[10px] font-pixel-title ${
                 connected
                   ? 'bg-[#123D28] text-[#4ADE80]'
                   : 'bg-[#4A141C] text-[#FCA5A5]'
@@ -216,40 +216,45 @@ export function Lobby({
             >
               <span
                 className={`inline-block w-2 h-2 ${
-                  connected ? 'bg-[#4ADE80]' : 'bg-[#EF4444]'
+                  connected ? 'bg-[#4ADE80]' : 'bg-[#EF4444] animate-pulse'
                 }`}
               />
               {connected ? 'SERVER ONLINE' : 'SERVER OFFLINE'}
             </span>
+            {!connected && (
+              <span className="font-pixel-ui text-[9px] sm:text-[11px] text-[#FDE68A]">
+                Mode VS AI siap dimainkan langsung
+              </span>
+            )}
           </div>
         </div>
 
         {/* Error Banner */}
         {errorMessage && (
-          <div className="pixel-panel border-[#EF4444] bg-[#3B1018]/95 px-3 py-2 text-center font-pixel-ui text-xs text-[#FECACA]">
+          <div className="pixel-panel border-[#EF4444] bg-[#3B1018]/95 px-3 py-1.5 sm:py-2 text-center font-pixel-ui text-[11px] sm:text-xs text-[#FECACA]">
             {errorMessage}
           </div>
         )}
 
-        {/* SCREEN A: Create / Join Room */}
+        {/* SCREEN A: Create / Join Room + VS AI */}
         {!roomState ? (
-          <div className="pixel-panel bg-[#181C2A]/95 p-4 sm:p-6 flex flex-col gap-5">
+          <div className="pixel-panel bg-[#181C2A]/95 p-2.5 sm:p-6 flex flex-col gap-2.5 sm:gap-5">
             {/* Auto-detected ?room=XXXX notice */}
             {initialRoomFromUrl && (
-              <div className="bg-[#0B2D3D] border-2 border-[#38BDF8] px-3 py-2 text-center font-pixel-ui text-xs text-[#BAE6FD]">
+              <div className="bg-[#0B2D3D] border-2 border-[#38BDF8] px-2.5 py-1.5 sm:px-3 sm:py-2 text-center font-pixel-ui text-[10px] sm:text-xs text-[#BAE6FD]">
                 Link undangan terdeteksi! Kode room{' '}
                 <span className="font-pixel-title text-[#FFE45E]">#{initialRoomFromUrl}</span> siap
                 digabung — isi nama lalu klik <span className="font-bold">JOIN ROOM</span>.
               </div>
             )}
 
-            {/* Nickname */}
-            <div className="flex flex-col gap-1.5">
+            {/* Nickname (inline compact row on mobile, stacked on desktop) */}
+            <div className="flex flex-row sm:flex-col items-center sm:items-stretch gap-2 sm:gap-1.5">
               <label
                 htmlFor="nickname-input"
-                className="font-pixel-title text-[10px] sm:text-xs text-[#FFE45E]"
+                className="font-pixel-title text-[9px] sm:text-xs text-[#FFE45E] whitespace-nowrap shrink-0"
               >
-                NAMA PEMAIN
+                NAMA<span className="hidden sm:inline"> PEMAIN</span>
               </label>
               <input
                 id="nickname-input"
@@ -258,80 +263,107 @@ export function Lobby({
                 value={nickname}
                 onChange={(e) => setNickname(e.target.value)}
                 placeholder="Masukkan nickname..."
-                className="w-full bg-[#0E111A] border-[3px] border-[#3B445E] px-3 py-2.5 font-pixel-ui text-sm text-[#F8F9FA] focus:border-[#FFE45E] focus:outline-none"
+                className="w-full bg-[#0E111A] border-2 sm:border-[3px] border-[#3B445E] px-2.5 py-1.5 sm:px-3 sm:py-2.5 font-pixel-ui text-xs sm:text-sm text-[#F8F9FA] focus:border-[#FFE45E] focus:outline-none"
               />
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {/* Create Room Card */}
-              <div className="bg-[#121622]/95 border-2 border-[#2D354D] p-4 flex flex-col justify-between gap-3">
-                <div>
-                  <h2 className="font-pixel-title text-xs text-[#4ADE80] mb-1">
-                    BUAT ROOM BARU
-                  </h2>
-                  <p className="font-pixel-ui text-[11px] text-[#94A3B8]">
-                    Buat meja baru dengan kode unik 4 huruf &amp; QR Code untuk 2–6 pemain.
-                  </p>
+            {/* Multiplayer Create + Join (side-by-side 2-col compact on mobile too; prioritized below VS AI on mobile unless ?room= invite) */}
+            <div
+              className={`flex flex-col gap-1.5 sm:gap-2.5 ${
+                initialRoomFromUrl ? 'order-1' : 'order-2 sm:order-1'
+              }`}
+            >
+              {!connected && (
+                <div className="flex items-center justify-between gap-2 bg-[#2B1117]/90 border border-[#7F1D1D] px-2.5 py-1 sm:px-3 sm:py-1.5">
+                  <span className="font-pixel-ui text-[9px] sm:text-[11px] text-[#FCA5A5] leading-tight">
+                    Server multiplayer belum terhubung — tombol Create &amp; Join dinonaktifkan sementara.
+                  </span>
                 </div>
-                <button
-                  type="button"
-                  disabled={!connected || nickname.trim().length === 0}
-                  onClick={handleCreateClick}
-                  className="pixel-btn w-full bg-[#2F7A46] py-3 font-pixel-title text-xs text-white tracking-wider"
-                >
-                  CREATE ROOM
-                </button>
-              </div>
+              )}
 
-              {/* Join Room Card */}
-              <div
-                className={`bg-[#121622]/95 border-2 p-4 flex flex-col justify-between gap-3 ${
-                  initialRoomFromUrl ? 'border-[#38BDF8]' : 'border-[#2D354D]'
-                }`}
-              >
-                <div className="flex flex-col gap-2">
-                  <h2 className="font-pixel-title text-xs text-[#38BDF8]">
-                    GABUNG ROOM
-                  </h2>
-                  <input
-                    type="text"
-                    maxLength={4}
-                    value={roomCodeInput}
-                    onChange={(e) => setRoomCodeInput(e.target.value.toUpperCase())}
-                    placeholder="KODE 4 HURUF (MIS. A7X9)"
-                    className="w-full bg-[#0A0D14] border-2 border-[#3B445E] px-3 py-2 font-pixel-title text-xs text-[#FFE45E] uppercase tracking-widest focus:border-[#38BDF8] focus:outline-none"
-                  />
+              <div className="grid grid-cols-2 gap-2 sm:gap-4">
+                {/* Create Room Card */}
+                <div className="bg-[#121622]/95 border-2 border-[#2D354D] p-2 sm:p-4 flex flex-col justify-between gap-2 sm:gap-3">
+                  <div>
+                    <h2 className="font-pixel-title text-[9px] sm:text-xs text-[#4ADE80] mb-0.5 sm:mb-1">
+                      BUAT ROOM<span className="hidden sm:inline"> BARU</span>
+                    </h2>
+                    <p className="hidden sm:block font-pixel-ui text-[11px] text-[#94A3B8]">
+                      Buat meja baru dengan kode unik 4 huruf &amp; QR Code untuk 2–6 pemain.
+                    </p>
+                    <p className="sm:hidden font-pixel-ui text-[9px] text-[#94A3B8] leading-tight">
+                      {connected ? 'Meja 2–6 pemain + QR' : 'Butuh server online'}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={!connected || nickname.trim().length === 0}
+                    title={!connected ? 'Server multiplayer belum terhubung' : 'Buat Room Baru'}
+                    onClick={handleCreateClick}
+                    className="pixel-btn w-full bg-[#2F7A46] py-2 sm:py-3 font-pixel-title text-[9px] sm:text-xs text-white tracking-wider"
+                  >
+                    CREATE ROOM
+                  </button>
                 </div>
-                <button
-                  type="button"
-                  disabled={
-                    !connected ||
-                    nickname.trim().length === 0 ||
-                    roomCodeInput.trim().length < 4
-                  }
-                  onClick={handleJoinClick}
-                  className="pixel-btn w-full bg-[#1B86A8] py-3 font-pixel-title text-xs text-[#E0F7FF] tracking-wider"
+
+                {/* Join Room Card */}
+                <div
+                  className={`bg-[#121622]/95 border-2 p-2 sm:p-4 flex flex-col justify-between gap-2 sm:gap-3 ${
+                    initialRoomFromUrl ? 'border-[#38BDF8]' : 'border-[#2D354D]'
+                  }`}
                 >
-                  JOIN ROOM
-                </button>
+                  <div className="flex flex-col gap-1 sm:gap-2">
+                    <h2 className="font-pixel-title text-[9px] sm:text-xs text-[#38BDF8]">
+                      GABUNG ROOM
+                    </h2>
+                    <input
+                      type="text"
+                      maxLength={4}
+                      value={roomCodeInput}
+                      onChange={(e) => setRoomCodeInput(e.target.value.toUpperCase())}
+                      placeholder="KODE 4 HURUF"
+                      className="w-full bg-[#0A0D14] border-2 border-[#3B445E] px-2 py-1 sm:px-3 sm:py-2 font-pixel-title text-[10px] sm:text-xs text-[#FFE45E] uppercase tracking-widest focus:border-[#38BDF8] focus:outline-none"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    disabled={
+                      !connected ||
+                      nickname.trim().length === 0 ||
+                      roomCodeInput.trim().length < 4
+                    }
+                    title={!connected ? 'Server multiplayer belum terhubung' : 'Gabung Room'}
+                    onClick={handleJoinClick}
+                    className="pixel-btn w-full bg-[#1B86A8] py-2 sm:py-3 font-pixel-title text-[9px] sm:text-xs text-[#E0F7FF] tracking-wider"
+                  >
+                    JOIN ROOM
+                  </button>
+                </div>
               </div>
             </div>
 
-            {/* Single-Player VS AI / Komputer Mode */}
-            <div className="border-t-2 border-[#2A3147] pt-4 flex flex-col gap-3">
-              <div className="bg-[#121622]/95 border-2 border-[#C48A2B] p-3.5 sm:p-4 flex flex-col gap-3 shadow-[inset_0_0_0_1px_#6B4A14]">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <h2 className="font-pixel-title text-xs text-[#FFE45E] tracking-wider">
+            {/* Single-Player VS AI / Komputer Mode (prioritized at top on mobile <640px so it is never clipped) */}
+            <div
+              className={`sm:border-t-2 sm:border-[#2A3147] sm:pt-4 flex flex-col gap-2 sm:gap-3 ${
+                initialRoomFromUrl ? 'order-2' : 'order-1 sm:order-2'
+              }`}
+            >
+              <div className="bg-[#121622]/95 border-2 border-[#C48A2B] p-2.5 sm:p-4 flex flex-col gap-2 sm:gap-3 shadow-[inset_0_0_0_1px_#6B4A14]">
+                <div className="flex flex-row items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                      <h2 className="font-pixel-title text-[10px] sm:text-xs text-[#FFE45E] tracking-wider">
                         MODE VS AI (KOMPUTER)
                       </h2>
-                      <span className="bg-[#2D1A4A] border border-[#C084FC] px-1.5 py-0.5 font-pixel-title text-[8px] text-[#E9D5FF]">
+                      <span className="bg-[#2D1A4A] border border-[#C084FC] px-1.5 py-0.5 font-pixel-title text-[7px] sm:text-[8px] text-[#E9D5FF]">
                         SOLO
                       </span>
                     </div>
-                    <p className="mt-1 font-pixel-ui text-[11px] text-[#CBD5E1]">
+                    <p className="hidden sm:block mt-1 font-pixel-ui text-[11px] text-[#CBD5E1]">
                       Pilih 1–{MAX_AI_OPPONENTS} lawan AI (maks. {MAX_PLAYERS} pemain di meja) dengan HP 200 &amp; Shield 50 setara.
+                    </p>
+                    <p className="sm:hidden mt-0.5 font-pixel-ui text-[9px] text-[#CBD5E1] leading-tight">
+                      1–{MAX_AI_OPPONENTS} AI · HP 200 &amp; SHD 50 · Main offline kapan saja
                     </p>
                   </div>
 
@@ -347,17 +379,17 @@ export function Lobby({
                         aiRoster
                       );
                     }}
-                    className="pixel-btn shrink-0 bg-[#C48A2B] px-5 py-2.5 font-pixel-title text-xs text-[#FFFBEB] tracking-wider"
+                    className="pixel-btn shrink-0 bg-[#C48A2B] px-3 py-2 sm:px-5 sm:py-2.5 font-pixel-title text-[10px] sm:text-xs text-[#FFFBEB] tracking-wider"
                   >
                     <span className="pixel-text-outline">MAIN VS AI</span>
                   </button>
                 </div>
 
                 {/* Compact Bot Count & Starting Class Picker */}
-                <div className="flex flex-col gap-2.5 pt-2 border-t border-[#262E45]">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="font-pixel-title text-[8px] sm:text-[9px] text-[#94A3B8] mr-0.5">
+                <div className="flex flex-col gap-1.5 sm:gap-2.5 pt-1.5 sm:pt-2 border-t border-[#262E45]">
+                  <div className="flex flex-wrap items-center justify-between gap-1.5 sm:gap-2">
+                    <div className="flex flex-wrap items-center gap-1 sm:gap-1.5">
+                      <span className="font-pixel-title text-[7px] sm:text-[9px] text-[#94A3B8] mr-0.5">
                         LAWAN AI:
                       </span>
                       {[1, 2, 3, 4, 5].map((count) => (
@@ -365,13 +397,13 @@ export function Lobby({
                           key={count}
                           type="button"
                           onClick={() => handleSelectAiCount(count)}
-                          className={`pixel-chip-btn px-2 py-1 font-pixel-title text-[8px] sm:text-[9px] ${
+                          className={`pixel-chip-btn px-1.5 py-0.5 sm:px-2 sm:py-1 font-pixel-title text-[8px] sm:text-[9px] ${
                             aiBotCount === count
                               ? 'bg-[#FFE45E] text-[#140C04]'
                               : 'bg-[#222B42] text-[#E2E8F0]'
                           }`}
                         >
-                          {count === 1 ? '1 AI (1v1)' : `${count} AI`}
+                          {count === 1 ? '1v1' : `${count} AI`}
                         </button>
                       ))}
                     </div>
@@ -379,35 +411,35 @@ export function Lobby({
                     <button
                       type="button"
                       onClick={handleShuffleAiRoster}
-                      className="pixel-chip-btn bg-[#29344E] px-2 py-1 font-pixel-title text-[8px] text-[#7DD3FC]"
+                      className="pixel-chip-btn bg-[#29344E] px-1.5 py-0.5 sm:px-2 sm:py-1 font-pixel-title text-[7px] sm:text-[8px] text-[#7DD3FC]"
                     >
-                      🎲 ACAK LAWAN
+                      🎲 ACAK
                     </button>
                   </div>
 
-                  {/* Live Preview of AI Opponents (Portrait + Name + Class + HP 200 / SHD 50) */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-1.5">
+                  {/* Live Preview of AI Opponents (ultra-compact 3-col on mobile, rich cards on desktop) */}
+                  <div className="grid grid-cols-3 sm:grid-cols-2 md:grid-cols-3 gap-1 sm:gap-1.5">
                     {aiRoster.map((bot) => {
                       const def = CLASSES[bot.classId];
                       return (
                         <div
                           key={bot.name}
-                          className="flex items-center gap-2 bg-[#0D111C] border border-[#2D3650] px-2 py-1.5"
+                          className="flex items-center gap-1.5 sm:gap-2 bg-[#0D111C] border border-[#2D3650] px-1.5 py-1 sm:px-2 sm:py-1.5"
                         >
                           <img
                             src={`/assets/portraits/${bot.classId}.png`}
                             alt={def.name}
                             draggable={false}
-                            className="w-8 h-8 border border-[#090B12] object-cover pixelated shrink-0"
+                            className="w-6 h-6 sm:w-8 sm:h-8 border border-[#090B12] object-cover pixelated shrink-0"
                           />
                           <div className="min-w-0 flex-1 leading-tight">
-                            <div className="font-pixel-ui text-[10px] font-bold text-[#F8FAFC] truncate">
+                            <div className="font-pixel-ui text-[9px] sm:text-[10px] font-bold text-[#F8FAFC] truncate">
                               {bot.name}
                             </div>
-                            <div className="font-pixel-title text-[7px] text-[#FFE45E]">
+                            <div className="font-pixel-title text-[6px] sm:text-[7px] text-[#FFE45E] truncate">
                               {def.name.toUpperCase()}
                             </div>
-                            <div className="font-pixel-ui text-[8px] text-[#94A3B8]">
+                            <div className="hidden sm:block font-pixel-ui text-[8px] text-[#94A3B8]">
                               HP {def.baseHp} · SHD {def.baseArmor}
                             </div>
                           </div>
@@ -417,8 +449,8 @@ export function Lobby({
                   </div>
 
                   <div className="flex flex-wrap items-center gap-1 pt-0.5">
-                    <span className="font-pixel-title text-[8px] sm:text-[9px] text-[#94A3B8] mr-0.5">
-                      KELAS KAMU:
+                    <span className="font-pixel-title text-[7px] sm:text-[9px] text-[#94A3B8] mr-0.5">
+                      KELAS:
                     </span>
                     {AI_CLASS_OPTIONS.map((opt) => (
                       <button

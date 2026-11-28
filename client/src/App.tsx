@@ -888,9 +888,6 @@ export function App() {
         onToggleMute={handleToggleMute}
         onChangeBgmVolume={handleChangeBgmVolume}
         onChangeSfxVolume={handleChangeSfxVolume}
-        chatMessages={chatMessages}
-        localPlayerId={localPlayer.id}
-        onSendChat={handleSendChat}
         onBackToLobby={vsAiMode ? handleExitToLobby : undefined}
       />
 
@@ -1013,10 +1010,12 @@ export function App() {
         isHit={Boolean(hitPlayerIds[localPlayer.id])}
         floatingText={floatingTexts[localPlayer.id] ?? null}
         chatBubble={chatBubbles[localPlayer.id] ?? null}
+        chatMessages={chatMessages}
         handOdds={handOdds}
         skillTargetingActive={skillTargeting}
         onAction={handleAction}
         onToggleSkillTarget={handleToggleSkillTarget}
+        onSendChat={handleSendChat}
         onBackToLobby={handleExitToLobby}
       />
 

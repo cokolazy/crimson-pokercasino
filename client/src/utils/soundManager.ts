@@ -69,6 +69,24 @@ function saveStoredAudioSettings(settings: AudioSettings): void {
   }
 }
 
+function decodeAudioDataCompat(ctx: AudioContext, raw: ArrayBuffer): Promise<AudioBuffer> {
+  const copy = raw.slice(0);
+  return new Promise((resolve, reject) => {
+    try {
+      const maybePromise = ctx.decodeAudioData(
+        copy,
+        (decoded) => resolve(decoded),
+        (err) => reject(err ?? new Error('decodeAudioData failed'))
+      );
+      if (maybePromise && typeof maybePromise.then === 'function') {
+        maybePromise.then(resolve, reject);
+      }
+    } catch (err) {
+      reject(err);
+    }
+  });
+}
+
 const SFX_FILES: Record<SfxKey, string> = {
   card_deal: '/assets/sfx/card_deal.wav',
   chip_clink: '/assets/sfx/chip_clink.wav',
@@ -87,6 +105,8 @@ const SFX_FILES: Record<SfxKey, string> = {
   skill_trickster: '/assets/sfx/skill_trickster.wav',
 };
 
+const SFX_KEYS = Object.keys(SFX_FILES) as SfxKey[];
+
 const EMOTE_GLOBAL_COOLDOWN_MS = 220;
 const EMOTE_PER_TYPE_COOLDOWN_MS = 420;
 
@@ -94,15 +114,30 @@ class SoundManager {
   private muted = false;
   private bgmVolume = DEFAULT_BGM_VOLUME;
   private sfxVolume = DEFAULT_SFX_VOLUME;
-  private cache = new Map<SfxKey, HTMLAudioElement>();
-  private bgmAudio: HTMLAudioElement | null = null;
+
+  // Web Audio API zero-latency graph (shared AudioContext for BGM + SFX)
   private audioCtx: AudioContext | null = null;
   private bgmGain: GainNode | null = null;
+  private sfxGain: GainNode | null = null;
   private bgmBuffer: AudioBuffer | null = null;
   private bgmSource: AudioBufferSourceNode | null = null;
   private bgmLoading: Promise<AudioBuffer | null> | null = null;
   private bgmWanted = true;
   private bgmUseFallback = false;
+  private sfxUseFallback = false;
+  private silentUnlockDone = false;
+
+  // Preloaded SFX memory caches (ArrayBuffer fetched immediately; decoded into AudioBuffer)
+  private sfxRawCache = new Map<SfxKey, ArrayBuffer>();
+  private sfxFetchPending = new Map<SfxKey, Promise<ArrayBuffer | null>>();
+  private sfxBufferCache = new Map<SfxKey, AudioBuffer>();
+  private sfxDecodePending = new Map<SfxKey, Promise<AudioBuffer | null>>();
+  private sfxPreloadTriggered = false;
+
+  // HTMLAudioElement fallback only when Web Audio API is unavailable
+  private fallbackSfxCache = new Map<SfxKey, HTMLAudioElement>();
+  private bgmAudio: HTMLAudioElement | null = null;
+
   private lifecycleListenersBound = false;
   private lastEmoteSfxAt = 0;
   private lastEmoteByType: Partial<Record<EmoteId, number>> = {};
@@ -116,6 +151,8 @@ class SoundManager {
 
     if (typeof window !== 'undefined') {
       this.bindLifecycleListeners();
+      // Unduh & decode seluruh SFX sejak inisialisasi agar siap diputar 0ms saat aksi pertama
+      this.preloadAllSfx();
       // Coba mulai otomatis jika browser mengizinkan autoplay & tidak muted
       if (!this.muted) {
         this.ensureBgmStarted();
@@ -143,29 +180,70 @@ class SoundManager {
     }
   }
 
+  private applyLiveSfxVolume(rampSeconds = 0.02): void {
+    const target = this.muted ? 0 : this.sfxVolume;
+    if (this.sfxGain && this.audioCtx) {
+      const now = this.audioCtx.currentTime;
+      this.sfxGain.gain.cancelScheduledValues(now);
+      this.sfxGain.gain.setTargetAtTime(target, now, rampSeconds);
+    }
+  }
+
+  /**
+   * Auto-unlock AudioContext pada interaksi pertama (iOS Safari & Android Chrome)
+   * sekaligus memicu preload & decode seluruh SFX ke dalam AudioBuffer memori.
+   */
+  unlockAudioContext(): void {
+    if (typeof window === 'undefined') return;
+    const ctx = this.getOrCreateAudioContext();
+    if (!ctx) return;
+
+    if (ctx.state !== 'running') {
+      void ctx.resume().catch(() => {
+        // Akan dicoba ulang pada interaksi berikutnya
+      });
+    }
+
+    // Mainkan buffer senyap 1-sample sekali agar output audio iOS Safari langsung terbuka 0ms
+    if (!this.silentUnlockDone) {
+      this.silentUnlockDone = true;
+      try {
+        const silentBuffer = ctx.createBuffer(1, 1, 22050);
+        const silentSource = ctx.createBufferSource();
+        silentSource.buffer = silentBuffer;
+        silentSource.connect(ctx.destination);
+        silentSource.start(0);
+      } catch {
+        // Ignore silent unlock errors
+      }
+    }
+
+    this.preloadAllSfx();
+  }
+
   private bindLifecycleListeners(): void {
     if (this.lifecycleListenersBound) return;
     this.lifecycleListenersBound = true;
 
     const onUserGesture = () => {
-      if (this.muted || !this.bgmWanted) return;
-      if (!this.isBgmPlaying()) {
+      this.unlockAudioContext();
+      if (!this.muted && this.bgmWanted && !this.isBgmPlaying()) {
         this.ensureBgmStarted();
       }
     };
 
-    window.addEventListener('pointerdown', onUserGesture, { passive: true });
-    window.addEventListener('touchstart', onUserGesture, { passive: true });
-    window.addEventListener('keydown', onUserGesture, { passive: true });
-    window.addEventListener('click', onUserGesture, { passive: true });
+    // Gunakan capture: true agar AudioContext ter-unlock sebelum handler onClick tombol memutar SFX
+    window.addEventListener('pointerdown', onUserGesture, { passive: true, capture: true });
+    window.addEventListener('touchstart', onUserGesture, { passive: true, capture: true });
+    window.addEventListener('keydown', onUserGesture, { passive: true, capture: true });
+    window.addEventListener('click', onUserGesture, { passive: true, capture: true });
 
     const onResumeCheck = () => {
       if (document.visibilityState === 'hidden') return;
-      if (this.muted || !this.bgmWanted) return;
       if (this.audioCtx && this.audioCtx.state !== 'running') {
         void this.audioCtx.resume().catch(() => {});
       }
-      if (!this.isBgmPlaying()) {
+      if (!this.muted && this.bgmWanted && !this.isBgmPlaying()) {
         this.ensureBgmStarted();
       }
     };
@@ -193,25 +271,118 @@ class SoundManager {
       (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!AudioCtx) {
       this.bgmUseFallback = true;
+      this.sfxUseFallback = true;
       return null;
     }
     try {
-      const ctx = new AudioCtx();
-      const gain = ctx.createGain();
-      gain.gain.value = this.bgmVolume;
-      gain.connect(ctx.destination);
+      let ctx: AudioContext;
+      try {
+        ctx = new AudioCtx({ latencyHint: 'interactive' });
+      } catch {
+        ctx = new AudioCtx();
+      }
+
+      const bgmGain = ctx.createGain();
+      bgmGain.gain.value = this.muted ? 0 : this.bgmVolume;
+      bgmGain.connect(ctx.destination);
+
+      const sfxGain = ctx.createGain();
+      sfxGain.gain.value = this.muted ? 0 : this.sfxVolume;
+      sfxGain.connect(ctx.destination);
+
       ctx.onstatechange = () => {
         if (!this.muted && this.bgmWanted && ctx.state !== 'running') {
           void ctx.resume().catch(() => {});
         }
       };
+
       this.audioCtx = ctx;
-      this.bgmGain = gain;
+      this.bgmGain = bgmGain;
+      this.sfxGain = sfxGain;
       return ctx;
     } catch {
       this.bgmUseFallback = true;
+      this.sfxUseFallback = true;
       return null;
     }
+  }
+
+  private fetchSfxArrayBuffer(key: SfxKey): Promise<ArrayBuffer | null> {
+    const cachedRaw = this.sfxRawCache.get(key);
+    if (cachedRaw) return Promise.resolve(cachedRaw);
+
+    const pending = this.sfxFetchPending.get(key);
+    if (pending) return pending;
+
+    const req = fetch(SFX_FILES[key])
+      .then((res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return res.arrayBuffer();
+      })
+      .then((raw) => {
+        this.sfxRawCache.set(key, raw);
+        return raw;
+      })
+      .catch(() => null)
+      .finally(() => {
+        this.sfxFetchPending.delete(key);
+      });
+
+    this.sfxFetchPending.set(key, req);
+    return req;
+  }
+
+  private loadSfxBuffer(ctx: AudioContext, key: SfxKey): Promise<AudioBuffer | null> {
+    const cached = this.sfxBufferCache.get(key);
+    if (cached) return Promise.resolve(cached);
+
+    const pending = this.sfxDecodePending.get(key);
+    if (pending) return pending;
+
+    const decodeJob = this.fetchSfxArrayBuffer(key)
+      .then((raw) => {
+        if (!raw) return null;
+        return decodeAudioDataCompat(ctx, raw);
+      })
+      .then((decoded) => {
+        if (decoded) {
+          this.sfxBufferCache.set(key, decoded);
+        }
+        return decoded;
+      })
+      .catch(() => null)
+      .finally(() => {
+        this.sfxDecodePending.delete(key);
+      });
+
+    this.sfxDecodePending.set(key, decodeJob);
+    return decodeJob;
+  }
+
+  /**
+   * Mengunduh dan mendekode semua file SFX ke dalam AudioBuffer di memori
+   * sehingga setiap pemutaran efek suara bebas lag/buffering.
+   */
+  preloadAllSfx(): void {
+    if (typeof window === 'undefined' || this.sfxUseFallback) return;
+
+    const ctx = this.getOrCreateAudioContext();
+    if (!ctx) {
+      if (!this.sfxPreloadTriggered) {
+        this.sfxPreloadTriggered = true;
+        for (const key of SFX_KEYS) {
+          void this.fetchSfxArrayBuffer(key);
+        }
+      }
+      return;
+    }
+
+    for (const key of SFX_KEYS) {
+      if (!this.sfxBufferCache.has(key)) {
+        void this.loadSfxBuffer(ctx, key);
+      }
+    }
+    this.sfxPreloadTriggered = true;
   }
 
   private loadBgmBuffer(ctx: AudioContext): Promise<AudioBuffer | null> {
@@ -223,7 +394,7 @@ class SoundManager {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         return res.arrayBuffer();
       })
-      .then((arr) => ctx.decodeAudioData(arr))
+      .then((arr) => decodeAudioDataCompat(ctx, arr))
       .then((decoded) => {
         this.bgmBuffer = decoded;
         return decoded;
@@ -300,6 +471,39 @@ class SoundManager {
     void bgm.play().catch(() => {
       // Autoplay belum diizinkan; akan dicoba lagi pada interaksi berikutnya
     });
+  }
+
+  private playFallbackHtmlAudio(
+    key: SfxKey,
+    baseVolume: number,
+    playbackRate: number,
+    delayMs: number
+  ): void {
+    const trigger = () => {
+      if (this.muted || this.sfxVolume <= 0) return;
+      try {
+        let base = this.fallbackSfxCache.get(key);
+        if (!base) {
+          base = new Audio(SFX_FILES[key]);
+          base.preload = 'auto';
+          this.fallbackSfxCache.set(key, base);
+        }
+        const instance = base.cloneNode(true) as HTMLAudioElement;
+        instance.volume = clampUnit(baseVolume * this.sfxVolume, 0.7);
+        instance.playbackRate = playbackRate;
+        void instance.play().catch(() => {
+          // Ignore browser autoplay restrictions before first user gesture
+        });
+      } catch {
+        // Audio playback is non-critical
+      }
+    };
+
+    if (delayMs > 0) {
+      window.setTimeout(trigger, delayMs);
+    } else {
+      trigger();
+    }
   }
 
   /**
@@ -383,6 +587,7 @@ class SoundManager {
 
   setSfxVolume(volume: number): void {
     this.sfxVolume = clampUnit(volume, DEFAULT_SFX_VOLUME);
+    this.applyLiveSfxVolume(0.02);
     this.persistSettings();
   }
 
@@ -392,9 +597,11 @@ class SoundManager {
 
   setMuted(muted: boolean): void {
     this.muted = muted;
+    this.applyLiveSfxVolume(0.02);
     if (muted) {
       this.stopBgm();
     } else {
+      this.unlockAudioContext();
       this.ensureBgmStarted();
       this.applyLiveBgmVolume(0.08);
     }
@@ -406,46 +613,85 @@ class SoundManager {
     return this.muted;
   }
 
+  private scheduleWebAudioSfx(
+    ctx: AudioContext,
+    buffer: AudioBuffer,
+    baseVolume: number,
+    playbackRate: number,
+    delayMs: number
+  ): void {
+    if (this.muted || this.sfxVolume <= 0 || !this.sfxGain) return;
+    try {
+      const source = ctx.createBufferSource();
+      source.buffer = buffer;
+      source.playbackRate.value = playbackRate;
+
+      const shotGain = ctx.createGain();
+      shotGain.gain.value = clampUnit(baseVolume, 0.7);
+
+      source.connect(shotGain);
+      shotGain.connect(this.sfxGain);
+
+      source.onended = () => {
+        try {
+          source.disconnect();
+          shotGain.disconnect();
+        } catch {
+          // Ignore already disconnected nodes
+        }
+      };
+
+      const startAt = ctx.currentTime + Math.max(0, delayMs) / 1000;
+      source.start(startAt);
+    } catch {
+      // Non-critical audio playback failure
+    }
+  }
+
   play(key: SfxKey, volumeOrOptions: number | PlaySfxOptions = 0.7): void {
     if (this.muted || this.sfxVolume <= 0 || typeof window === 'undefined') return;
+    this.unlockAudioContext();
     this.ensureBgmStarted();
 
     const opts: PlaySfxOptions =
       typeof volumeOrOptions === 'number' ? { volume: volumeOrOptions } : volumeOrOptions;
-    const baseVolume = opts.volume ?? 0.7;
-    const finalVolume = Math.max(0, Math.min(1, baseVolume * this.sfxVolume));
+    const baseVolume = clampUnit(opts.volume ?? 0.7, 0.7);
     const pitchJitter = opts.pitchJitter ?? 0;
-    const delayMs = opts.delayMs ?? 0;
+    const delayMs = Math.max(0, opts.delayMs ?? 0);
+    const playbackRate =
+      pitchJitter > 0
+        ? Math.max(0.75, Math.min(1.35, 1 + (Math.random() * 2 - 1) * pitchJitter))
+        : 1;
 
-    const trigger = () => {
-      if (this.muted || this.sfxVolume <= 0) return;
-      try {
-        const src = SFX_FILES[key];
-        let base = this.cache.get(key);
-        if (!base) {
-          base = new Audio(src);
-          base.preload = 'auto';
-          this.cache.set(key, base);
+    if (!this.sfxUseFallback) {
+      const ctx = this.getOrCreateAudioContext();
+      if (ctx && this.sfxGain) {
+        if (ctx.state !== 'running') {
+          void ctx.resume().catch(() => {});
         }
-        const instance = base.cloneNode(true) as HTMLAudioElement;
-        instance.volume = finalVolume;
-        if (pitchJitter > 0) {
-          const offset = (Math.random() * 2 - 1) * pitchJitter;
-          instance.playbackRate = Math.max(0.75, Math.min(1.35, 1 + offset));
+
+        const cachedBuffer = this.sfxBufferCache.get(key);
+        if (cachedBuffer) {
+          this.scheduleWebAudioSfx(ctx, cachedBuffer, baseVolume, playbackRate, delayMs);
+          return;
         }
-        void instance.play().catch(() => {
-          // Ignore browser autoplay restrictions before first user gesture
+
+        const requestedAt = performance.now();
+        void this.loadSfxBuffer(ctx, key).then((decoded) => {
+          if (this.muted || this.sfxVolume <= 0) return;
+          const elapsed = performance.now() - requestedAt;
+          const remainingDelay = Math.max(0, delayMs - elapsed);
+          if (decoded) {
+            this.scheduleWebAudioSfx(ctx, decoded, baseVolume, playbackRate, remainingDelay);
+          } else {
+            this.playFallbackHtmlAudio(key, baseVolume, playbackRate, remainingDelay);
+          }
         });
-      } catch {
-        // Audio playback is non-critical
+        return;
       }
-    };
-
-    if (delayMs > 0) {
-      window.setTimeout(trigger, delayMs);
-    } else {
-      trigger();
     }
+
+    this.playFallbackHtmlAudio(key, baseVolume, playbackRate, delayMs);
   }
 
   playCardDealBurst(count: number, baseVolume = 0.65): void {

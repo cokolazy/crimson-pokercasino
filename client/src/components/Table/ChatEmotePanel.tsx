@@ -62,35 +62,38 @@ export function ChatEmotePanel({
   };
 
   return (
-    <div ref={panelRef} className="relative">
-      {/* Compact Chat & Emote Toggle Button anchored inside TopBar Left (zero table overlap) */}
+    <div
+      ref={panelRef}
+      className="relative z-[55] shrink-0 md:fixed md:bottom-3 md:right-3 md:z-50"
+    >
+      {/* Thumb-friendly Chat & Emote Trigger: above action bar on mobile (<768px), bottom-right corner on desktop (>=768px) */}
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
         title="Chat & Emote"
         aria-label="Buka Chat dan Emote"
         aria-expanded={open}
-        className={`relative pixel-btn px-2 sm:px-2.5 py-1 text-[10px] sm:text-xs font-pixel-title flex items-center gap-1 ${
+        className={`relative pixel-btn px-2 py-1 sm:px-2.5 sm:py-1.5 md:px-3 md:py-2.5 md:min-h-[44px] text-[10px] sm:text-xs font-pixel-title flex items-center gap-1 shadow-[0_4px_0_#090A10] ${
           open
-            ? 'bg-[#364266] text-[#FFE45E]'
-            : 'bg-[#242433] text-[#F8F9FA] hover:text-[#FFE45E]'
+            ? 'bg-[#364266] text-[#FFE45E] ring-2 ring-[#FFE45E]/70'
+            : 'bg-[#222B42] text-[#F8F9FA] hover:text-[#FFE45E]'
         }`}
       >
-        <span>💬</span>
-        <span className="hidden sm:inline text-[9px] tracking-wider">CHAT</span>
+        <span className="text-xs sm:text-sm leading-none">💬</span>
+        <span className="hidden sm:inline text-[8px] md:text-[10px] tracking-wider">CHAT</span>
         {unreadCount > 0 && !open && (
-          <span className="absolute -right-1.5 -top-1.5 bg-[#DC2626] border-2 border-[#090B12] px-1 text-[8px] font-pixel-title text-white leading-tight shadow-[0_2px_0_#000]">
+          <span className="absolute -right-1.5 -top-1.5 bg-[#DC2626] border-2 border-[#090B12] px-1 text-[8px] font-pixel-title text-white leading-tight shadow-[0_2px_0_#000] animate-bounce">
             {unreadCount}
           </span>
         )}
       </button>
 
-      {/* Compact 16-bit Chat & Quick-Emote Drawer */}
+      {/* Mobile (<768px): compact floating bottom-sheet drawer positioned above hole cards; Desktop (>=768px): opens upward from bottom-right */}
       {open && (
-        <div className="absolute left-0 top-full mt-2 z-50 w-[290px] sm:w-[328px] max-w-[calc(100vw-1rem)] pixel-panel bg-[#141826]/98 p-3 text-[#F8F9FA] shadow-[0_14px_30px_rgba(0,0,0,0.88)] animate-showdown-card-in">
+        <div className="fixed inset-x-2 bottom-[min(234px,34dvh)] z-[60] md:absolute md:inset-x-auto md:bottom-full md:right-0 md:mb-2.5 md:w-[340px] max-w-[calc(100vw-1rem)] pixel-panel bg-[#141826]/98 p-2.5 sm:p-3 text-[#F8F9FA] shadow-[0_14px_32px_rgba(0,0,0,0.9)] animate-showdown-card-in">
           {/* Header */}
-          <div className="flex items-center justify-between border-b-2 border-[#313A54] pb-2 mb-2.5">
-            <span className="font-pixel-title text-[9px] sm:text-[10px] text-[#FFE45E] tracking-wider">
+          <div className="flex items-center justify-between border-b-2 border-[#313A54] pb-1.5 sm:pb-2 mb-2">
+            <span className="font-pixel-title text-[8px] sm:text-[10px] text-[#FFE45E] tracking-wider">
               CHAT &amp; EMOTE MEJA
             </span>
             <button
@@ -103,32 +106,32 @@ export function ChatEmotePanel({
           </div>
 
           {/* 4 Quick Emote Buttons (Ejekan, Marah, Senyum, Tertawa) */}
-          <div className="grid grid-cols-4 gap-1.5 mb-2.5">
+          <div className="grid grid-cols-4 gap-1 sm:gap-1.5 mb-2">
             {EMOTE_LIST.map((em) => (
               <button
                 key={em.id}
                 type="button"
                 onClick={() => handleSendEmote(em.id)}
                 title={`${em.label} (${em.face})`}
-                className="pixel-chip-btn py-1.5 px-1 flex flex-col items-center justify-center gap-0.5 leading-none"
+                className="pixel-chip-btn py-1 sm:py-1.5 px-1 flex flex-col items-center justify-center gap-0.5 leading-none"
                 style={{
                   backgroundColor: em.bg,
                   borderColor: em.border,
                   color: em.text,
                 }}
               >
-                <span className="font-pixel-title text-[11px] sm:text-xs tracking-tight">
+                <span className="font-pixel-title text-[10px] sm:text-xs tracking-tight">
                   {em.face}
                 </span>
-                <span className="font-pixel-title text-[7px] opacity-90 tracking-wider">
+                <span className="font-pixel-title text-[6px] sm:text-[7px] opacity-90 tracking-wider">
                   {em.label}
                 </span>
               </button>
             ))}
           </div>
 
-          {/* Compact Chat Log */}
-          <div className="h-36 sm:h-40 overflow-y-auto bg-[#0C0F1A] border-2 border-[#2A3248] p-2 mb-2.5 flex flex-col gap-1.5">
+          {/* Compact Chat Log (short on mobile so hole cards stay uncovered, taller on desktop) */}
+          <div className="h-24 sm:h-28 md:h-44 max-h-[24dvh] md:max-h-none overflow-y-auto bg-[#0C0F1A] border-2 border-[#2A3248] p-1.5 sm:p-2 mb-2 flex flex-col gap-1.5">
             {messages.length === 0 ? (
               <div className="h-full flex items-center justify-center text-center font-pixel-ui text-[10px] text-[#64748B] px-2">
                 Kirim pesan singkat atau pilih emote di atas untuk bereaksi di meja!

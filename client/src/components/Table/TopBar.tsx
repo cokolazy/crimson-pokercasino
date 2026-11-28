@@ -2,13 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import {
   CLASSES,
   HAND_BASE_DAMAGE,
-  type ChatMessagePayload,
   type ClassId,
-  type EmoteId,
   type GamePhase,
 } from '@crimson-holdem/shared';
 import { soundManager } from '../../utils/soundManager';
-import { ChatEmotePanel } from './ChatEmotePanel';
 
 interface TopBarProps {
   phase: GamePhase;
@@ -19,9 +16,6 @@ interface TopBarProps {
   onToggleMute: () => void;
   onChangeBgmVolume: (volume: number) => void;
   onChangeSfxVolume: (volume: number) => void;
-  chatMessages?: ChatMessagePayload[];
-  localPlayerId?: string | null;
-  onSendChat?: (payload: { text?: string; emote?: EmoteId }) => void;
   onBackToLobby?: () => void;
   devControls?: {
     currentClass: ClassId;
@@ -63,9 +57,6 @@ export function TopBar({
   onToggleMute,
   onChangeBgmVolume,
   onChangeSfxVolume,
-  chatMessages = [],
-  localPlayerId = null,
-  onSendChat,
   onBackToLobby,
   devControls,
 }: TopBarProps) {
@@ -102,7 +93,7 @@ export function TopBar({
   return (
     <>
       <header className="relative z-40 flex items-center justify-between gap-2 bg-[#141826]/95 border-b-[3px] border-[#090B12] shadow-[inset_0_-2px_0_#2C354D,0_3px_0_rgba(0,0,0,0.45)] px-2.5 py-1.5 sm:px-4 sm:py-1.5">
-        {/* Left: Compact Back-to-Lobby + Chat & Emote Toggle + optional Dev Drawer */}
+        {/* Left: Compact Back-to-Lobby + optional Dev Drawer */}
         <div className="relative flex items-center gap-1 sm:gap-1.5 min-w-0 shrink-0">
           {onBackToLobby && (
             <button
@@ -114,13 +105,6 @@ export function TopBar({
               <span className="sm:hidden">←</span>
               <span className="hidden sm:inline">← LOBBY</span>
             </button>
-          )}
-          {onSendChat && (
-            <ChatEmotePanel
-              messages={chatMessages}
-              localPlayerId={localPlayerId}
-              onSendChat={onSendChat}
-            />
           )}
           {devControls && (
             <>
