@@ -500,7 +500,7 @@ export function App() {
             potEnergy: activeRoom.potEnergy,
             key: cutsceneKey,
           });
-          soundManager.playAction('raise', { volume: 0.92 });
+          soundManager.playChipBurst(4, 0.85);
           triggerTableShake('light');
           if (isLiveMode && sameRound) {
             showToast(`🔥 ${p.nickname} ALL-IN (${p.currentBet})!`, 'allin');
@@ -513,7 +513,7 @@ export function App() {
         }
       }
 
-      // Live multiplayer 1-line action feed & distinct SFX for other players' fold / raise / call / check
+      // Live multiplayer 1-line action feed for other players' fold / raise / call / check
       if (isLiveMode && sameRound && !liveActionLogged) {
         for (const p of activeRoom.players) {
           if (p.id === socketApi.playerId) continue;
@@ -521,7 +521,6 @@ export function App() {
           if (!prev) continue;
 
           if (prev.status !== 'folded' && p.status === 'folded') {
-            soundManager.playAction('fold', { volume: 0.76, pitchJitter: 0.03 });
             showToast(`${p.nickname} FOLD`, 'fold');
             liveActionLogged = true;
             break;
@@ -530,10 +529,8 @@ export function App() {
             const delta = p.currentBet - prev.currentBet;
             if (p.currentBet > prevMeta.highestBet) {
               const raiseBy = p.currentBet - prevMeta.highestBet;
-              soundManager.playAction('raise', { volume: 0.8, pitchJitter: 0.03 });
               showToast(`${p.nickname} RAISE +${raiseBy} (Bet ${p.currentBet})`, 'raise');
             } else {
-              soundManager.playAction('call', { volume: 0.76, pitchJitter: 0.04 });
               showToast(`${p.nickname} CALL ${delta}`, 'call');
             }
             liveActionLogged = true;
@@ -555,7 +552,6 @@ export function App() {
             prevActor.status === 'active' &&
             prevActor.currentBet === prevActorSnap.currentBet
           ) {
-            soundManager.playAction('check', { volume: 0.76, pitchJitter: 0.03 });
             showToast(`${prevActor.nickname} CHECK`, 'check');
           }
         }
@@ -697,7 +693,7 @@ export function App() {
             spawnFloatingText(ev.casterId, `+${ev.heal} HP`, 'heal');
           }
         } else if (outcome.actionType === 'raise') {
-          soundManager.playAction('raise', { volume: 0.84, pitchJitter: 0.03 });
+          soundManager.playChipBurst(3, 0.78);
           setPotAnimKey((k) => k + 1);
           triggerTableEffect({ type: 'raise', amount: outcome.amount, callout: outcome.callout });
           spawnFloatingText(outcome.actorId, outcome.callout, 'status');
@@ -706,15 +702,15 @@ export function App() {
             pushVsAiChatMessage(botPlayer, pickBotReaction('bot_raise'));
           }
         } else if (outcome.actionType === 'call') {
-          soundManager.playAction('call', { volume: 0.8, pitchJitter: 0.04 });
+          soundManager.playChipBurst(2, 0.72);
           setPotAnimKey((k) => k + 1);
           triggerTableEffect({ type: 'call', amount: outcome.amount, callout: outcome.callout });
           spawnFloatingText(outcome.actorId, outcome.callout, 'status');
         } else if (outcome.actionType === 'check') {
-          soundManager.playAction('check', { volume: 0.8, pitchJitter: 0.03 });
+          soundManager.play('card_deal', { volume: 0.6, pitchJitter: 0.05 });
           triggerTableEffect({ type: 'call', amount: 0, callout: outcome.callout });
         } else if (outcome.actionType === 'fold') {
-          soundManager.playAction('fold', { volume: 0.78, pitchJitter: 0.03 });
+          soundManager.play('card_deal', { volume: 0.62, pitchJitter: 0.06 });
           triggerTableEffect({ type: 'fold', callout: outcome.callout });
           const botPlayer = outcome.session.room.players.find((p) => p.id === outcome.actorId);
           if (botPlayer && Math.random() < 0.35) {
@@ -951,11 +947,12 @@ export function App() {
     setSkillTargeting(false);
 
     if (action === 'fold') {
-      soundManager.playAction('fold', { volume: 0.85, pitchJitter: 0.03 });
+      soundManager.play('card_deal', { volume: 0.65, pitchJitter: 0.05 });
+      soundManager.play('player_hit', { volume: 0.3, pitchJitter: 0.05, delayMs: 50 });
       triggerTableEffect({ type: 'fold', callout: 'FOLD!' });
       showToast(`${localPlayer.nickname} FOLD`, 'fold');
     } else if (action === 'raise' && amount) {
-      soundManager.playAction('raise', { volume: 0.88, pitchJitter: 0.03 });
+      soundManager.playChipBurst(3, 0.8);
       setBetAnimKey((k) => k + 1);
       setPotAnimKey((k) => k + 1);
       const isAllInBet = callAmount + amount >= Math.max(0, localPlayer.hp - 1);
@@ -968,14 +965,14 @@ export function App() {
         isAllInBet ? 'allin' : 'raise'
       );
     } else if (action === 'call' && callAmount > 0) {
-      soundManager.playAction('call', { volume: 0.85, pitchJitter: 0.04 });
+      soundManager.playChipBurst(2, 0.75);
       setBetAnimKey((k) => k + 1);
       setPotAnimKey((k) => k + 1);
       triggerTableEffect({ type: 'call', amount: callAmount, callout: `CALL ${callAmount}!` });
       spawnFloatingText(localPlayer.id, `CALL ${callAmount}`, 'status');
       showToast(`${localPlayer.nickname} CALL ${callAmount}`, 'call');
     } else {
-      soundManager.playAction('check', { volume: 0.85, pitchJitter: 0.03 });
+      soundManager.play('card_deal', { volume: 0.65, pitchJitter: 0.05 });
       triggerTableEffect({ type: 'call', amount: 0, callout: 'CHECK!' });
       showToast(`${localPlayer.nickname} CHECK`, 'check');
     }
@@ -1026,13 +1023,13 @@ export function App() {
 
     if (localClass === 'chronomancer') {
       setSkillTargeting(true);
-      soundManager.playAction('skill', { volume: 0.55, pitchJitter: 0.03 });
+      soundManager.play('turn_notify', { volume: 0.55, pitchJitter: 0.04 });
       showToast('TEMPORAL LOCK: KLIK COMMUNITY CARD', 'skill');
       return;
     }
     if (localClass === 'rogue' || localClass === 'pyromancer' || localClass === 'warlock') {
       setSkillTargeting(true);
-      soundManager.playAction('skill', { volume: 0.55, pitchJitter: 0.03 });
+      soundManager.play('turn_notify', { volume: 0.55, pitchJitter: 0.04 });
       showToast(`${def.skillName.toUpperCase()}: KLIK KARTU LAWAN TARGET`, 'skill');
       return;
     }

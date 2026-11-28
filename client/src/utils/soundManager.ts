@@ -1,18 +1,11 @@
 import type { ClassId, EmoteId } from '@crimson-holdem/shared';
 
-export type ActionSfxType = 'fold' | 'check' | 'call' | 'raise' | 'skill';
-
 export type SfxKey =
   | 'card_deal'
   | 'chip_clink'
   | 'player_hit'
   | 'turn_notify'
   | 'victory'
-  | 'action_fold'
-  | 'action_check'
-  | 'action_call'
-  | 'action_raise'
-  | 'action_skill'
   | 'emote_taunt'
   | 'emote_angry'
   | 'emote_smile'
@@ -100,11 +93,6 @@ const SFX_FILES: Record<SfxKey, string> = {
   player_hit: '/assets/sfx/player_hit.wav',
   turn_notify: '/assets/sfx/turn_notify.wav',
   victory: '/assets/sfx/victory_fanfare.wav',
-  action_fold: '/assets/sfx/card_deal.wav',
-  action_check: '/assets/sfx/card_deal.wav',
-  action_call: '/assets/sfx/chip_clink.wav',
-  action_raise: '/assets/sfx/chip_clink.wav',
-  action_skill: '/assets/sfx/turn_notify.wav',
   emote_taunt: '/assets/sfx/emote_taunt.wav',
   emote_angry: '/assets/sfx/emote_angry.wav',
   emote_smile: '/assets/sfx/emote_smile.wav',
@@ -117,208 +105,7 @@ const SFX_FILES: Record<SfxKey, string> = {
   skill_trickster: '/assets/sfx/skill_trickster.wav',
 };
 
-const ACTION_SFX_KEY_MAP: Record<ActionSfxType, SfxKey> = {
-  fold: 'action_fold',
-  check: 'action_check',
-  call: 'action_call',
-  raise: 'action_raise',
-  skill: 'action_skill',
-};
-
-const ACTION_SFX_TYPES: readonly ActionSfxType[] = ['fold', 'check', 'call', 'raise', 'skill'];
-
-const SYNTH_ACTION_KEY_SET: ReadonlySet<SfxKey> = new Set([
-  'action_fold',
-  'action_check',
-  'action_call',
-  'action_raise',
-  'action_skill',
-]);
-
-const FILE_SFX_KEYS = (Object.keys(SFX_FILES) as SfxKey[]).filter(
-  (key) => !SYNTH_ACTION_KEY_SET.has(key)
-);
-
-function deterministicNoise(seed: number): number {
-  const x = Math.sin(seed * 12.9898 + 78.233) * 43758.5453;
-  return (x - Math.floor(x)) * 2 - 1;
-}
-
-/**
- * Sintesis AudioBuffer ter-preload untuk 5 aksi utama agar zero-latency
- * dan tiap aksi memiliki karakter suara yang langsung bisa dibedakan.
- */
-function synthesizeActionBuffer(ctx: AudioContext, action: ActionSfxType): AudioBuffer {
-  const sr = ctx.sampleRate;
-
-  if (action === 'fold') {
-    // Suara pelan & meredup: penurunan pitch lembut + gesekan kartu ditutup
-    const duration = 0.26;
-    const len = Math.floor(sr * duration);
-    const buf = ctx.createBuffer(1, len, sr);
-    const data = buf.getChannelData(0);
-    let phase = 0;
-    let lpNoise = 0;
-
-    for (let i = 0; i < len; i++) {
-      const t = i / sr;
-      const prog = t / duration;
-      const freq = 320 * Math.pow(112 / 320, Math.min(1, prog * 1.15));
-      phase += (2 * Math.PI * freq) / sr;
-
-      const attack = Math.min(1, t / 0.01);
-      const decay = Math.pow(Math.max(0, 1 - prog), 2.15);
-      // Warm soft triangle + sine mix
-      const tri = (2 / Math.PI) * Math.asin(Math.sin(phase));
-      const tone = (Math.sin(phase) * 0.65 + tri * 0.35) * attack * decay * 0.42;
-
-      // Soft low-passed card slide noise during first 120ms
-      const rawNoise = deterministicNoise(i + 101);
-      lpNoise = lpNoise * 0.86 + rawNoise * 0.14;
-      const whooshEnv = t < 0.12 ? Math.sin((t / 0.12) * Math.PI) * 0.18 : 0;
-
-      data[i] = Math.max(-0.95, Math.min(0.95, tone + lpNoise * whooshEnv));
-    }
-    return buf;
-  }
-
-  if (action === 'check') {
-    // Ketukan ganda singkat bernada kayu/meja (tap-tap)
-    const duration = 0.25;
-    const len = Math.floor(sr * duration);
-    const buf = ctx.createBuffer(1, len, sr);
-    const data = buf.getChannelData(0);
-    const taps = [
-      { start: 0.0, f1: 235, f2: 520, f3: 1120, gain: 0.72 },
-      { start: 0.095, f1: 265, f2: 575, f3: 1240, gain: 0.8 },
-    ];
-
-    for (let i = 0; i < len; i++) {
-      const t = i / sr;
-      let sample = 0;
-      for (const tap of taps) {
-        const dt = t - tap.start;
-        if (dt < 0 || dt > 0.1) continue;
-        const atk = Math.min(1, dt / 0.0022);
-        const bodyEnv = Math.exp(-dt * 44);
-        const clickEnv = Math.exp(-dt * 190);
-        const knock =
-          Math.sin(2 * Math.PI * tap.f1 * dt) * 0.62 * bodyEnv +
-          Math.sin(2 * Math.PI * tap.f2 * dt) * 0.28 * Math.exp(-dt * 62) +
-          Math.sin(2 * Math.PI * tap.f3 * dt) * 0.22 * clickEnv +
-          deterministicNoise(i + 307) * 0.12 * clickEnv;
-        sample += knock * atk * tap.gain;
-      }
-      data[i] = Math.max(-0.95, Math.min(0.95, sample));
-    }
-    return buf;
-  }
-
-  if (action === 'call') {
-    // Suara tunggal chip kasino keramik yang bersih & renyah
-    const duration = 0.2;
-    const len = Math.floor(sr * duration);
-    const buf = ctx.createBuffer(1, len, sr);
-    const data = buf.getChannelData(0);
-
-    for (let i = 0; i < len; i++) {
-      const t = i / sr;
-      const atk = Math.min(1, t / 0.0015);
-      const click = Math.sin(2 * Math.PI * 920 * t) * Math.exp(-t * 170) * 0.32;
-      const clink =
-        Math.sin(2 * Math.PI * 2240 * t) * Math.exp(-t * 28) * 0.44 +
-        Math.sin(2 * Math.PI * 3520 * t) * Math.exp(-t * 36) * 0.3 +
-        Math.sin(2 * Math.PI * 5040 * t) * Math.exp(-t * 48) * 0.18 +
-        Math.sin(2 * Math.PI * 6580 * t) * Math.exp(-t * 65) * 0.1;
-      const spark = deterministicNoise(i + 509) * Math.exp(-t * 260) * 0.14;
-      data[i] = Math.max(-0.95, Math.min(0.95, (click + clink + spark) * atk * 0.9));
-    }
-    return buf;
-  }
-
-  if (action === 'raise') {
-    // Deretan chip naik bertahap (4 chip dengan pitch menanjak singkat + aksen konfirmasi)
-    const duration = 0.36;
-    const len = Math.floor(sr * duration);
-    const buf = ctx.createBuffer(1, len, sr);
-    const data = buf.getChannelData(0);
-    const chips = [
-      { start: 0.0, pitch: 1.0, gain: 0.62 },
-      { start: 0.055, pitch: 1.15, gain: 0.68 },
-      { start: 0.11, pitch: 1.32, gain: 0.76 },
-      { start: 0.165, pitch: 1.52, gain: 0.88 },
-    ];
-
-    for (let i = 0; i < len; i++) {
-      const t = i / sr;
-      let sample = 0;
-      for (let c = 0; c < chips.length; c++) {
-        const chip = chips[c]!;
-        const dt = t - chip.start;
-        if (dt < 0 || dt > 0.18) continue;
-        const atk = Math.min(1, dt / 0.0015);
-        const fBase = 2050 * chip.pitch;
-        const clink =
-          Math.sin(2 * Math.PI * fBase * dt) * Math.exp(-dt * 30) * 0.42 +
-          Math.sin(2 * Math.PI * (fBase * 1.57) * dt) * Math.exp(-dt * 40) * 0.28 +
-          Math.sin(2 * Math.PI * (fBase * 2.24) * dt) * Math.exp(-dt * 54) * 0.15 +
-          Math.sin(2 * Math.PI * (860 * chip.pitch) * dt) * Math.exp(-dt * 150) * 0.22;
-        sample += clink * atk * chip.gain;
-      }
-
-      // Subtle rising golden accent shimmer on top of final stacked chip
-      const tailDt = t - 0.165;
-      if (tailDt > 0 && tailDt < 0.18) {
-        const tailEnv = Math.min(1, tailDt / 0.008) * Math.exp(-tailDt * 20);
-        sample += Math.sin(2 * Math.PI * 1318.5 * tailDt) * tailEnv * 0.2;
-      }
-
-      data[i] = Math.max(-0.95, Math.min(0.95, sample * 0.85));
-    }
-    return buf;
-  }
-
-  // action === 'skill': suara chime/sweep bernuansa arcane/khusus RPG
-  const duration = 0.48;
-  const len = Math.floor(sr * duration);
-  const buf = ctx.createBuffer(1, len, sr);
-  const data = buf.getChannelData(0);
-  const chimeNotes = [
-    { start: 0.02, freq: 880.0, gain: 0.34 },   // A5
-    { start: 0.06, freq: 1108.73, gain: 0.34 }, // C#6
-    { start: 0.1, freq: 1318.51, gain: 0.36 },  // E6
-    { start: 0.145, freq: 1760.0, gain: 0.4 },  // A6
-  ];
-  let sweepPhase = 0;
-
-  for (let i = 0; i < len; i++) {
-    const t = i / sr;
-    const prog = t / duration;
-
-    // Arcane ascending shimmer sweep (280 Hz -> 1180 Hz)
-    const sweepFreq = 280 * Math.pow(1180 / 280, Math.min(1, prog * 1.35));
-    const vibrato = 1 + 0.015 * Math.sin(2 * Math.PI * 18 * t);
-    sweepPhase += (2 * Math.PI * sweepFreq * vibrato) / sr;
-    const sweepEnv = Math.min(1, t / 0.025) * Math.exp(-t * 5.8);
-    let sample = (Math.sin(sweepPhase) * 0.28 + Math.sin(sweepPhase * 2) * 0.12) * sweepEnv;
-
-    // Crystalline arcane chime arpeggio
-    for (const note of chimeNotes) {
-      const dt = t - note.start;
-      if (dt < 0) continue;
-      const atk = Math.min(1, dt / 0.005);
-      const decay = Math.exp(-dt * 9.5);
-      const bell =
-        Math.sin(2 * Math.PI * note.freq * dt) * 0.68 +
-        Math.sin(2 * Math.PI * note.freq * 2 * dt) * 0.22 * Math.exp(-dt * 14) +
-        Math.sin(2 * Math.PI * note.freq * 3 * dt) * 0.1 * Math.exp(-dt * 22);
-      sample += bell * atk * decay * note.gain;
-    }
-
-    data[i] = Math.max(-0.95, Math.min(0.95, sample * 0.85));
-  }
-  return buf;
-}
+const SFX_KEYS = Object.keys(SFX_FILES) as SfxKey[];
 
 const EMOTE_GLOBAL_COOLDOWN_MS = 220;
 const EMOTE_PER_TYPE_COOLDOWN_MS = 420;
@@ -572,22 +359,9 @@ class SoundManager {
     return decodeJob;
   }
 
-  private ensureSynthesizedActionBuffers(ctx: AudioContext): void {
-    for (const action of ACTION_SFX_TYPES) {
-      const key = ACTION_SFX_KEY_MAP[action];
-      if (!this.sfxBufferCache.has(key)) {
-        try {
-          this.sfxBufferCache.set(key, synthesizeActionBuffer(ctx, action));
-        } catch {
-          // Non-critical; fallback path handles missing buffer
-        }
-      }
-    }
-  }
-
   /**
    * Mengunduh dan mendekode semua file SFX ke dalam AudioBuffer di memori
-   * serta menyintesis buffer aksi (fold/check/call/raise/skill) untuk 0ms latency.
+   * sehingga setiap pemutaran efek suara bebas lag/buffering.
    */
   preloadAllSfx(): void {
     if (typeof window === 'undefined' || this.sfxUseFallback) return;
@@ -596,16 +370,14 @@ class SoundManager {
     if (!ctx) {
       if (!this.sfxPreloadTriggered) {
         this.sfxPreloadTriggered = true;
-        for (const key of FILE_SFX_KEYS) {
+        for (const key of SFX_KEYS) {
           void this.fetchSfxArrayBuffer(key);
         }
       }
       return;
     }
 
-    this.ensureSynthesizedActionBuffers(ctx);
-
-    for (const key of FILE_SFX_KEYS) {
+    for (const key of SFX_KEYS) {
       if (!this.sfxBufferCache.has(key)) {
         void this.loadSfxBuffer(ctx, key);
       }
@@ -898,10 +670,6 @@ class SoundManager {
           void ctx.resume().catch(() => {});
         }
 
-        if (SYNTH_ACTION_KEY_SET.has(key) && !this.sfxBufferCache.has(key)) {
-          this.ensureSynthesizedActionBuffers(ctx);
-        }
-
         const cachedBuffer = this.sfxBufferCache.get(key);
         if (cachedBuffer) {
           this.scheduleWebAudioSfx(ctx, cachedBuffer, baseVolume, playbackRate, delayMs);
@@ -924,15 +692,6 @@ class SoundManager {
     }
 
     this.playFallbackHtmlAudio(key, baseVolume, playbackRate, delayMs);
-  }
-
-  /**
-   * Memutar SFX aksi utama yang memiliki karakter suara berbeda untuk tiap aksi
-   * (fold, check, call, raise, skill) lewat AudioBuffer ter-preload (zero-latency).
-   */
-  playAction(action: ActionSfxType, volumeOrOptions: number | PlaySfxOptions = 0.85): void {
-    const key = ACTION_SFX_KEY_MAP[action];
-    this.play(key, volumeOrOptions);
   }
 
   playCardDealBurst(count: number, baseVolume = 0.65): void {
@@ -958,8 +717,7 @@ class SoundManager {
   }
 
   playClassSkill(classId: ClassId): void {
-    this.playAction('skill', { volume: 0.72, pitchJitter: 0.02 });
-    this.play(`skill_${classId}` as SfxKey, { volume: 0.82, pitchJitter: 0.03, delayMs: 35 });
+    this.play(`skill_${classId}` as SfxKey, { volume: 0.82, pitchJitter: 0.03 });
   }
 
   /**
