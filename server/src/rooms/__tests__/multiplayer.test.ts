@@ -264,4 +264,58 @@ describe('Multiplayer RoomManager + ClassManager + sanitizeState', () => {
 
     manager.handleDisconnect(oppId);
   });
+
+  it('supports mid-match rejoin by nickname without reviving eliminated players and rejects invalid raises', () => {
+    const manager = new RoomManager({ runoutStepDelayMs: 0 });
+    const room = manager.createRoom('p1', 'HostOne');
+    manager.joinRoom(room.roomCode, 'p2', 'GuestTwo');
+    manager.joinRoom(room.roomCode, 'p3', 'GuestThree');
+    manager.startGame(room.roomCode, 'p1');
+
+    // Invalid room code length rejected cleanly
+    assert.throws(() => manager.joinRoom('AB', 'p4', 'BadCode'), /Kode room tidak valid/);
+
+    // Invalid raise when player has HP <= 1 + toCall rejected cleanly
+    const activeId = room.activeTurnPlayerId!;
+    const activePlayer = room.players.find((p) => p.id === activeId)!;
+    const highest = Math.max(...room.players.map((p) => p.currentBet));
+    const toCall = Math.max(0, highest - activePlayer.currentBet);
+    if (toCall > 0) {
+      const savedHp = activePlayer.hp;
+      activePlayer.hp = toCall + 1;
+      assert.throws(
+        () =>
+          manager.handlePlayerAction(room.roomCode, activeId, {
+            roomCode: room.roomCode,
+            action: 'raise',
+            amount: 10,
+          }),
+        /tidak cukup untuk Raise/
+      );
+      activePlayer.hp = savedHp;
+    }
+
+    // Disconnect p2 mid-match, then rejoin with new socket id 'p2-rejoin'
+    manager.handleDisconnect('p2');
+    const afterDc = room.players.find((p) => p.nickname === 'GuestTwo')!;
+    assert.equal(afterDc.status, 'disconnected');
+
+    manager.joinRoom(room.roomCode, 'p2-rejoin', 'GuestTwo');
+    const afterRejoin = room.players.find((p) => p.nickname === 'GuestTwo')!;
+    assert.equal(afterRejoin.id, 'p2-rejoin');
+    assert.equal(afterRejoin.status, 'folded');
+    assert.equal(manager.getRoomCodeForPlayer('p2-rejoin'), room.roomCode);
+
+    // Disconnected eliminated player stays eliminated on rejoin
+    const p3 = room.players.find((p) => p.id === 'p3')!;
+    p3.hp = 0;
+    manager.handleDisconnect('p3');
+    manager.joinRoom(room.roomCode, 'p3-rejoin', 'GuestThree');
+    const p3Rejoined = room.players.find((p) => p.id === 'p3-rejoin')!;
+    assert.equal(p3Rejoined.status, 'eliminated');
+
+    manager.handleDisconnect('p1');
+    manager.handleDisconnect('p2-rejoin');
+    manager.handleDisconnect('p3-rejoin');
+  });
 });

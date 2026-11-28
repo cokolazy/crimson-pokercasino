@@ -853,6 +853,7 @@ export function App() {
     return (
       <Lobby
         connected={socketApi.connected}
+        connectionStatus={socketApi.connectionStatus}
         playerId={socketApi.playerId}
         roomState={socketApi.roomState}
         errorMessage={socketApi.errorMessage}
@@ -1132,8 +1133,20 @@ export function App() {
         onToggleMute={handleToggleMute}
         onChangeBgmVolume={handleChangeBgmVolume}
         onChangeSfxVolume={handleChangeSfxVolume}
-        onBackToLobby={vsAiMode ? handleExitToLobby : undefined}
+        onBackToLobby={handleExitToLobby}
       />
+
+      {/* Non-blocking live reconnect banner if multiplayer connection drops mid-match */}
+      {isLiveMode && socketApi.connectionStatus !== 'online' && (
+        <div
+          role="status"
+          className="relative z-40 w-full bg-[#4A141C]/95 border-b-2 border-[#EF4444] px-3 py-1 text-center font-pixel-ui text-[10px] sm:text-xs text-[#FECACA]"
+        >
+          {socketApi.connectionStatus === 'connecting'
+            ? 'Koneksi server terputus — mencoba menyambung kembali otomatis...'
+            : 'Server multiplayer offline — periksa koneksi atau kembali ke Lobby.'}
+        </div>
+      )}
 
       {/* MAIN FULL-SCALE 16-BIT CASINO TABLE STAGE (dense seated POV, unified table on mobile & desktop) */}
       <main

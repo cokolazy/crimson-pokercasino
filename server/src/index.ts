@@ -25,7 +25,11 @@ const corsOrigin: string | string[] =
 const httpServer = createServer((req, res) => {
   const pathname = (req.url ?? '/').split('?')[0];
   if (pathname === '/' || pathname === '/health') {
-    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.writeHead(200, {
+      'Content-Type': 'application/json',
+      'Access-Control-Allow-Origin': '*',
+      'Cache-Control': 'no-store',
+    });
     if (req.method === 'HEAD') {
       res.end();
       return;
@@ -34,6 +38,7 @@ const httpServer = createServer((req, res) => {
       JSON.stringify({
         status: 'ok',
         service: 'crimson-holdem-server',
+        activeRooms: roomManager.getRoomCount(),
         uptimeSeconds: Math.floor(process.uptime()),
       })
     );

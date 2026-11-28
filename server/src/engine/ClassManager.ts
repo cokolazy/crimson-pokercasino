@@ -119,13 +119,19 @@ export class ClassManager {
       return activeOpponents[0];
     };
 
+    // Validasi target sebelum memotong MP & cooldown (khusus skill yang wajib target)
+    const chosenTarget = pickTarget();
+    if (caster.classId === 'rogue' && !chosenTarget) {
+      throw new Error('Pilih lawan aktif untuk Shadow Peek.');
+    }
+
     // Potong MP & aktifkan cooldown
     caster.mana = Math.max(0, caster.mana - def.skillManaCost);
     caster.skillCooldownLeft = def.skillCooldown;
 
     switch (caster.classId) {
       case 'pyromancer': {
-        const target = pickTarget();
+        const target = chosenTarget;
         if (!target) {
           return {
             casterId: caster.id,
@@ -147,10 +153,7 @@ export class ClassManager {
       }
 
       case 'rogue': {
-        const target = pickTarget();
-        if (!target) {
-          throw new Error('Pilih lawan aktif untuk Shadow Peek.');
-        }
+        const target = chosenTarget!;
         const applied = applyDamageWithShield(target, ROGUE_SLASH_DAMAGE);
         if (context.peekGrants) {
           let targets = context.peekGrants.get(caster.id);

@@ -15,9 +15,11 @@ import {
 } from '../../utils/aiMatchEngine';
 import { CasinoWallpaper } from './CasinoWallpaper';
 import { QrCodeSvg } from './QrCodeSvg';
+import type { ConnectionStatus } from '../../hooks/useGameSocket';
 
 export interface LobbyProps {
   connected: boolean;
+  connectionStatus?: ConnectionStatus;
   playerId: string | null;
   roomState: RoomState | null;
   errorMessage: string | null;
@@ -53,6 +55,7 @@ function getInitialRoomCodeFromUrl(): string {
 
 export function Lobby({
   connected,
+  connectionStatus,
   playerId,
   roomState,
   errorMessage,
@@ -152,6 +155,7 @@ export function Lobby({
     window.setTimeout(() => setCopiedMode((cur) => (cur === mode ? null : cur)), 1500);
   };
 
+  const effectiveStatus: ConnectionStatus = connectionStatus ?? (connected ? 'online' : 'offline');
   const localPlayer = roomState?.players.find((p) => p.id === playerId) ?? null;
   const localClassDef = localPlayer ? CLASSES[localPlayer.classId ?? 'pyromancer'] : null;
   const isHost = Boolean(roomState && playerId && roomState.hostId === playerId);
@@ -215,19 +219,34 @@ export function Lobby({
           <div className="mt-1 sm:mt-3 flex flex-wrap items-center justify-center gap-1.5 sm:gap-2">
             <span
               className={`inline-flex items-center gap-1.5 px-2 py-0.5 border-2 border-[#0B0D14] text-[8px] sm:text-[10px] font-pixel-title ${
-                connected
+                effectiveStatus === 'online'
                   ? 'bg-[#123D28] text-[#4ADE80]'
-                  : 'bg-[#4A141C] text-[#FCA5A5]'
+                  : effectiveStatus === 'connecting'
+                    ? 'bg-[#3B2A0C] text-[#FDE68A]'
+                    : 'bg-[#4A141C] text-[#FCA5A5]'
               }`}
             >
               <span
                 className={`inline-block w-1.5 h-1.5 sm:w-2 sm:h-2 ${
-                  connected ? 'bg-[#4ADE80]' : 'bg-[#EF4444] animate-pulse'
+                  effectiveStatus === 'online'
+                    ? 'bg-[#4ADE80]'
+                    : effectiveStatus === 'connecting'
+                      ? 'bg-[#FACC15] animate-pulse'
+                      : 'bg-[#EF4444] animate-pulse'
                 }`}
               />
-              {connected ? 'SERVER ONLINE' : 'SERVER OFFLINE'}
+              {effectiveStatus === 'online'
+                ? 'SERVER ONLINE'
+                : effectiveStatus === 'connecting'
+                  ? 'CONNECTING...'
+                  : 'SERVER OFFLINE'}
             </span>
-            {!connected && (
+            {effectiveStatus === 'connecting' && (
+              <span className="font-pixel-ui text-[9px] sm:text-[11px] text-[#FDE68A]">
+                Menghubungkan ke server multiplayer...
+              </span>
+            )}
+            {effectiveStatus === 'offline' && (
               <span className="font-pixel-ui text-[9px] sm:text-[11px] text-[#FDE68A]">
                 Mode VS AI siap dimainkan langsung
               </span>
@@ -280,9 +299,21 @@ export function Lobby({
               }`}
             >
               {!connected && (
-                <div className="flex items-center justify-between gap-2 bg-[#2B1117]/90 border border-[#7F1D1D] px-2.5 py-1 sm:px-3 sm:py-1.5">
-                  <span className="font-pixel-ui text-[9px] sm:text-[11px] text-[#FCA5A5] leading-tight">
-                    Server multiplayer belum terhubung — tombol Create &amp; Join dinonaktifkan sementara.
+                <div
+                  className={`flex items-center justify-between gap-2 px-2.5 py-1 sm:px-3 sm:py-1.5 border ${
+                    effectiveStatus === 'connecting'
+                      ? 'bg-[#2C200B]/90 border-[#A16207]'
+                      : 'bg-[#2B1117]/90 border-[#7F1D1D]'
+                  }`}
+                >
+                  <span
+                    className={`font-pixel-ui text-[9px] sm:text-[11px] leading-tight ${
+                      effectiveStatus === 'connecting' ? 'text-[#FDE68A]' : 'text-[#FCA5A5]'
+                    }`}
+                  >
+                    {effectiveStatus === 'connecting'
+                      ? 'Sedang menyambungkan ke server multiplayer... Tunggu sebentar atau mainkan Mode VS AI.'
+                      : 'Server multiplayer belum terhubung — tombol Create & Join dinonaktifkan sementara.'}
                   </span>
                 </div>
               )}

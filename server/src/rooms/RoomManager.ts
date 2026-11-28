@@ -109,6 +109,10 @@ export class RoomManager {
     return this.rooms.get(this.normalizeCode(roomCode))?.state;
   }
 
+  public getRoomCount(): number {
+    return this.rooms.size;
+  }
+
   public getRoomCodeForPlayer(playerId: string): string | undefined {
     return this.playerRoomMap.get(playerId);
   }
@@ -178,19 +182,45 @@ export class RoomManager {
 
   public joinRoom(roomCode: string, playerId: string, nickname: string): RoomState {
     const code = this.normalizeCode(roomCode);
+    if (code.length !== 4) {
+      throw new Error('Kode room tidak valid. Masukkan 4 karakter kode room.');
+    }
     const managed = this.getManagedRoom(code);
     const cleanName = nickname.trim().slice(0, 16) || 'Player';
 
-    // Cek reconnect pemain yang terputus dengan nickname sama
+    // Cek reconnect pemain yang terputus (termasuk spectator eliminated yang sempat terputus)
     const disconnected = managed.state.players.find(
-      (p) => p.status === 'disconnected' && p.nickname.toLowerCase() === cleanName.toLowerCase()
+      (p) =>
+        (p.status === 'disconnected' ||
+          (p.status === 'eliminated' && !this.playerRoomMap.has(p.id))) &&
+        p.nickname.toLowerCase() === cleanName.toLowerCase()
     );
     if (disconnected) {
       const oldId = disconnected.id;
       disconnected.id = playerId;
-      disconnected.status = managed.state.phase === 'lobby' ? 'active' : 'folded';
+      disconnected.status =
+        disconnected.hp <= 0
+          ? 'eliminated'
+          : managed.state.phase === 'lobby'
+            ? 'active'
+            : 'folded';
       if (managed.state.hostId === oldId) {
         managed.state.hostId = playerId;
+      }
+      if (managed.actedThisStreet.has(oldId)) {
+        managed.actedThisStreet.delete(oldId);
+        managed.actedThisStreet.add(playerId);
+      }
+      const oldPeeks = managed.peekGrants.get(oldId);
+      if (oldPeeks) {
+        managed.peekGrants.delete(oldId);
+        managed.peekGrants.set(playerId, oldPeeks);
+      }
+      for (const targets of managed.peekGrants.values()) {
+        if (targets.has(oldId)) {
+          targets.delete(oldId);
+          targets.add(playerId);
+        }
       }
       this.playerRoomMap.delete(oldId);
       this.playerRoomMap.set(playerId, code);
@@ -488,11 +518,15 @@ export class RoomManager {
       }
 
       case 'raise': {
-        const requestedRaise = Math.max(SMALL_BLIND_COST, Math.floor(payload.amount ?? BIG_BLIND_COST));
+        const rawAmount =
+          typeof payload.amount === 'number' && Number.isFinite(payload.amount)
+            ? payload.amount
+            : BIG_BLIND_COST;
+        const requestedRaise = Math.max(SMALL_BLIND_COST, Math.floor(rawAmount));
         const maxPayable = Math.max(0, player.hp - 1);
         const totalPay = Math.min(maxPayable, toCall + requestedRaise);
-        if (totalPay <= 0) {
-          throw new Error('HP/Energi tidak cukup untuk Raise.');
+        if (totalPay <= 0 || maxPayable <= toCall) {
+          throw new Error('HP/Energi tidak cukup untuk Raise. Silakan CALL atau FOLD.');
         }
         player.hp -= totalPay;
         player.currentBet += totalPay;
@@ -500,6 +534,10 @@ export class RoomManager {
         managed.actedThisStreet.clear();
         managed.actedThisStreet.add(playerId);
         break;
+      }
+
+      default: {
+        throw new Error('Aksi poker tidak dikenali.');
       }
     }
 

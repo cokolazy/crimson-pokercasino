@@ -16,20 +16,32 @@ export function sanitizeState(
 
   return {
     ...room,
+    communityCards: room.communityCards.map((card) => ({ ...card })),
     players: room.players.map((player) => {
       if (player.id === viewerPlayerId) {
-        return { ...player };
+        return {
+          ...player,
+          holeCards: player.holeCards ? player.holeCards.map((card) => ({ ...card })) : null,
+        };
       }
 
-      if (isShowdownReveal && player.status !== 'folded') {
-        return { ...player };
+      if (
+        isShowdownReveal &&
+        player.status !== 'folded' &&
+        player.status !== 'disconnected' &&
+        player.holeCards
+      ) {
+        return {
+          ...player,
+          holeCards: player.holeCards.map((card) => ({ ...card })),
+        };
       }
 
       if (peekedTargetIds?.has(player.id) && player.holeCards && player.holeCards.length > 0) {
         const firstCard: Card | undefined = player.holeCards[0];
         return {
           ...player,
-          holeCards: firstCard ? [firstCard] : null,
+          holeCards: firstCard ? [{ ...firstCard }] : null,
         };
       }
 

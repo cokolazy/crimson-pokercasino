@@ -13,8 +13,11 @@ import type {
 
 type GameSocket = Socket<ServerToClientEvents, ClientToServerEvents>;
 
+export type ConnectionStatus = 'connecting' | 'online' | 'offline';
+
 export interface UseGameSocketReturn {
   connected: boolean;
+  connectionStatus: ConnectionStatus;
   playerId: string | null;
   roomState: RoomState | null;
   lastVfxEvent: (VfxEventPayload & { seq: number }) | null;
@@ -33,7 +36,10 @@ export interface UseGameSocketReturn {
 }
 
 export function normalizeSocketUrl(rawUrl: string): string {
-  const trimmed = rawUrl.trim().replace(/\/+$/, '');
+  const trimmed = rawUrl
+    .trim()
+    .replace(/\/socket\.io\/?$/i, '')
+    .replace(/\/+$/, '');
   if (!trimmed) return '';
 
   if (/^https:\/\//i.test(trimmed)) {
@@ -73,7 +79,9 @@ const DEFAULT_SERVER_URL = resolveDefaultServerUrl();
 
 export function useGameSocket(serverUrl = DEFAULT_SERVER_URL): UseGameSocketReturn {
   const socketRef = useRef<GameSocket | null>(null);
-  const [connected, setConnected] = useState(false);
+  const activeSessionRef = useRef<{ roomCode: string; nickname: string } | null>(null);
+  const pendingNicknameRef = useRef<string>('Player');
+  const [connectionStatus, setConnectionStatus] = useState<ConnectionStatus>('connecting');
   const [playerId, setPlayerId] = useState<string | null>(null);
   const [roomState, setRoomState] = useState<RoomState | null>(null);
   const [lastVfxEvent, setLastVfxEvent] = useState<(VfxEventPayload & { seq: number }) | null>(null);
@@ -81,51 +89,111 @@ export function useGameSocket(serverUrl = DEFAULT_SERVER_URL): UseGameSocketRetu
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const vfxSeqRef = useRef(0);
 
+  const connected = connectionStatus === 'online';
+
   useEffect(() => {
     const targetUrl = normalizeSocketUrl(serverUrl) || DEFAULT_SERVER_URL;
+    setConnectionStatus('connecting');
+
     const instance: GameSocket = io(targetUrl, {
       autoConnect: true,
       reconnection: true,
       reconnectionAttempts: 10,
       reconnectionDelay: 1000,
+      reconnectionDelayMax: 4000,
+      timeout: 8000,
     });
     socketRef.current = instance;
 
-    instance.on('connect', () => {
-      setConnected(true);
+    const handleConnect = () => {
+      setConnectionStatus('online');
       setPlayerId(instance.id ?? null);
-    });
+      setErrorMessage(null);
 
-    instance.on('disconnect', () => {
-      setConnected(false);
-    });
+      // Auto-rejoin room setelah koneksi sempat tersendat / reconnect
+      const session = activeSessionRef.current;
+      if (session) {
+        instance.emit('join_room', {
+          roomCode: session.roomCode,
+          nickname: session.nickname,
+        });
+      }
+    };
+
+    const handleDisconnect = (reason: string) => {
+      if (reason === 'io client disconnect') {
+        setConnectionStatus('offline');
+        return;
+      }
+      setConnectionStatus('connecting');
+      if (activeSessionRef.current) {
+        setErrorMessage('Koneksi ke server terputus. Mencoba menyambung kembali...');
+      }
+    };
+
+    const handleConnectError = () => {
+      setConnectionStatus('offline');
+      if (activeSessionRef.current) {
+        setErrorMessage('Koneksi ke server multiplayer terputus. Periksa jaringan Anda.');
+      }
+    };
+
+    const handleReconnectAttempt = () => {
+      setConnectionStatus('connecting');
+    };
+
+    const handleReconnectFailed = () => {
+      setConnectionStatus('offline');
+      setErrorMessage('Gagal terhubung ke server multiplayer. Pastikan server aktif atau coba Mode VS AI.');
+    };
 
     const handleState = (state: RoomState) => {
       setRoomState(state);
       setErrorMessage(null);
+      const mySeat = state.players.find((p) => p.id === instance.id);
+      activeSessionRef.current = {
+        roomCode: state.roomCode,
+        nickname: mySeat?.nickname ?? pendingNicknameRef.current,
+      };
     };
 
-    instance.on('room_state', handleState);
-    instance.on('state_sync', handleState);
-    instance.on('room_updated', handleState);
-    instance.on('game_started', handleState);
-
-    instance.on('vfx_event', (payload) => {
+    const handleVfx = (payload: VfxEventPayload) => {
       vfxSeqRef.current += 1;
       setLastVfxEvent({ ...payload, seq: vfxSeqRef.current });
-    });
+    };
 
-    instance.on('chat_message', (payload) => {
+    const handleChat = (payload: ChatMessagePayload) => {
       setChatMessages((prev) => [...prev.slice(-29), payload]);
-    });
+    };
 
     const handleError = (payload: { code: string; message: string }) => {
       setErrorMessage(payload.message);
+      // Jika auto-rejoin gagal karena room sudah bubar/hilang, bersihkan sesi lokal
+      if (
+        payload.code === 'JOIN_ROOM_FAILED' &&
+        /tidak ditemukan|sudah dimulai|penuh/i.test(payload.message)
+      ) {
+        activeSessionRef.current = null;
+        setRoomState(null);
+      }
     };
-    instance.on('error', handleError);
+
+    instance.on('connect', handleConnect);
+    instance.on('disconnect', handleDisconnect);
+    instance.on('connect_error', handleConnectError);
+    instance.io.on('reconnect_attempt', handleReconnectAttempt);
+    instance.io.on('reconnect_failed', handleReconnectFailed);
+
+    // Dengarkan event utama saja (room_state & error_message) untuk mencegah double-event
+    instance.on('room_state', handleState);
+    instance.on('vfx_event', handleVfx);
+    instance.on('chat_message', handleChat);
     instance.on('error_message', handleError);
 
     return () => {
+      instance.io.off('reconnect_attempt', handleReconnectAttempt);
+      instance.io.off('reconnect_failed', handleReconnectFailed);
+      instance.removeAllListeners();
       instance.disconnect();
       socketRef.current = null;
     };
@@ -134,24 +202,44 @@ export function useGameSocket(serverUrl = DEFAULT_SERVER_URL): UseGameSocketRetu
   const clearError = useCallback(() => setErrorMessage(null), []);
 
   const createRoom = useCallback((nickname: string) => {
+    const clean = nickname.trim().slice(0, 16) || 'Player';
+    pendingNicknameRef.current = clean;
+    if (!socketRef.current?.connected) {
+      setErrorMessage('Server multiplayer belum terhubung. Tunggu status SERVER ONLINE atau mainkan Mode VS AI.');
+      return;
+    }
     setErrorMessage(null);
-    socketRef.current?.emit('create_room', { nickname });
+    socketRef.current.emit('create_room', { nickname: clean });
   }, []);
 
   const joinRoom = useCallback((roomCode: string, nickname: string) => {
+    const cleanCode = roomCode.trim().toUpperCase();
+    const cleanName = nickname.trim().slice(0, 16) || 'Player';
+    pendingNicknameRef.current = cleanName;
+    if (!socketRef.current?.connected) {
+      setErrorMessage('Server multiplayer belum terhubung. Tunggu status SERVER ONLINE atau mainkan Mode VS AI.');
+      return;
+    }
+    if (cleanCode.length !== 4) {
+      setErrorMessage('Masukkan kode room 4 karakter yang valid.');
+      return;
+    }
     setErrorMessage(null);
-    socketRef.current?.emit('join_room', {
-      roomCode: roomCode.trim().toUpperCase(),
-      nickname,
+    socketRef.current.emit('join_room', {
+      roomCode: cleanCode,
+      nickname: cleanName,
     });
   }, []);
 
   const leaveRoom = useCallback(() => {
-    if (roomState?.roomCode) {
-      socketRef.current?.emit('leave_room', { roomCode: roomState.roomCode });
+    const code = roomState?.roomCode ?? activeSessionRef.current?.roomCode;
+    if (code && socketRef.current?.connected) {
+      socketRef.current.emit('leave_room', { roomCode: code });
     }
+    activeSessionRef.current = null;
     setRoomState(null);
     setChatMessages([]);
+    setLastVfxEvent(null);
     setErrorMessage(null);
   }, [roomState?.roomCode]);
 
@@ -205,6 +293,7 @@ export function useGameSocket(serverUrl = DEFAULT_SERVER_URL): UseGameSocketRetu
 
   return {
     connected,
+    connectionStatus,
     playerId,
     roomState,
     lastVfxEvent,
