@@ -7,17 +7,27 @@ import { CLASS_VFX_THEMES } from './VictoryFinisher';
 interface ShowdownOverlayProps {
   result: CombatResult | null;
   players: PlayerState[];
+  skipIntro?: boolean;
   onClose: () => void;
 }
 
 const FINISHER_REVEAL_DELAY_MS = 2000;
 
-export function ShowdownOverlay({ result, players, onClose }: ShowdownOverlayProps) {
-  const [showBreakdown, setShowBreakdown] = useState(false);
+export function ShowdownOverlay({
+  result,
+  players,
+  skipIntro = false,
+  onClose,
+}: ShowdownOverlayProps) {
+  const [showBreakdown, setShowBreakdown] = useState(skipIntro);
 
   useEffect(() => {
     if (!result) {
       setShowBreakdown(false);
+      return;
+    }
+    if (skipIntro) {
+      setShowBreakdown(true);
       return;
     }
     setShowBreakdown(false);
@@ -25,7 +35,7 @@ export function ShowdownOverlay({ result, players, onClose }: ShowdownOverlayPro
       setShowBreakdown(true);
     }, FINISHER_REVEAL_DELAY_MS);
     return () => window.clearTimeout(timer);
-  }, [result]);
+  }, [result, skipIntro]);
 
   if (!result) return null;
 

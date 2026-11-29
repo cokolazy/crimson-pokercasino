@@ -8,7 +8,15 @@ import {
   type PlayerActionType,
   type PlayerState,
 } from '@crimson-holdem/shared';
-import { TopBar, CenterTable, LiveFloorBackdrop } from './components/Table';
+import {
+  TopBar,
+  CenterTable,
+  LiveFloorBackdrop,
+  ClassCinematicOverlay,
+  loadCinematicVfxEnabled,
+  saveCinematicVfxEnabled,
+  type ClassCinematicState,
+} from './components/Table';
 import type { TableActionEffect } from './components/Table/CenterTable';
 import {
   TableCutscenes,
@@ -95,6 +103,9 @@ export function App() {
   const [floatingTexts, setFloatingTexts] = useState<Record<string, FloatingCombatText | null>>({});
   const [tableEffect, setTableEffect] = useState<TableActionEffect | null>(null);
   const [victoryFinisher, setVictoryFinisher] = useState<VictoryFinisherState | null>(null);
+  const [cinematicEnabled, setCinematicEnabled] = useState<boolean>(() => loadCinematicVfxEnabled());
+  const [classCinematic, setClassCinematic] = useState<ClassCinematicState | null>(null);
+  const [completedCinematicFingerprint, setCompletedCinematicFingerprint] = useState<string | null>(null);
   const [allInCutscene, setAllInCutscene] = useState<AllInCutsceneState | null>(null);
   const [roundStartCutscene, setRoundStartCutscene] = useState<RoundStartCutsceneState | null>(null);
   const [skillCutscene, setSkillCutscene] = useState<SkillCutsceneState | null>(null);
@@ -111,6 +122,15 @@ export function App() {
   const lastUrgentBeepSecondRef = useRef<number | null>(null);
   const shakeTimerRef = useRef<number | null>(null);
   const lastFinisherKeyRef = useRef<string | null>(null);
+  const cinematicEnabledRef = useRef<boolean>(cinematicEnabled);
+  cinematicEnabledRef.current = cinematicEnabled;
+  const lastSkillImpactRef = useRef<{
+    classId: ClassId;
+    actorName: string;
+    targetId?: string;
+    at: number;
+  } | null>(null);
+  const lastMidRoundKoKeyRef = useRef<string | null>(null);
   const prevPlayersSnapRef = useRef<Record<string, { hp: number; currentBet: number; status: string }>>({});
   const prevRoomMetaRef = useRef<{
     roomCode: string;
@@ -249,11 +269,19 @@ export function App() {
   ) => {
     const classDef = CLASSES[classId];
     const cutsceneKey = Date.now() + Math.floor(Math.random() * 10000);
+    const resolvedCasterName = meta?.casterName ?? classDef.name;
+
+    lastSkillImpactRef.current = {
+      classId,
+      actorName: resolvedCasterName,
+      targetId: hitTargetId,
+      at: Date.now(),
+    };
 
     setActiveVfxClass(classId);
     setVfxKey((k) => k + 1);
     setSkillCutscene({
-      casterName: meta?.casterName ?? classDef.name,
+      casterName: resolvedCasterName,
       classId,
       skillName: meta?.skillName ?? classDef.skillName,
       callout: calloutText ?? `${classDef.skillName.toUpperCase()}!`,
@@ -317,11 +345,17 @@ export function App() {
     }
   }, [isLiveMode, socketApi.lastVfxEvent]);
 
-  // Unified Showdown & Game Over class-skill victory finisher (Live & Demo)
+  // Unified Showdown & Game Over class-skill cinematic finisher (Live & VS AI)
   useEffect(() => {
     if (!activeRoom || (activeRoom.phase !== 'showdown' && activeRoom.phase !== 'game_over')) {
       lastFinisherKeyRef.current = null;
       setVictoryFinisher(null);
+      setCompletedCinematicFingerprint(null);
+      if (!activeRoom || activeRoom.phase === 'lobby') {
+        setClassCinematic(null);
+      } else {
+        setClassCinematic((curr) => (curr && curr.trigger !== 'knockout' ? null : curr));
+      }
       return;
     }
 
@@ -340,17 +374,30 @@ export function App() {
           ? `${winners.map((w) => CLASSES[w.classId ?? 'rogue'].name.toUpperCase()).join(' & ')} WIN!`
           : `${winnerClassName} WINS!`;
       const winnerNames = winners.map((w) => w.nickname.toUpperCase()).join(' & ');
+      const eliminatedNames = res.eliminatedIds.map(
+        (id) => activeRoom.players.find((p) => p.id === id)?.nickname ?? id
+      );
+      const hasKnockout = eliminatedNames.length > 0;
       const finisherKey = Date.now();
 
       setSkillCutscene(null);
-      setVictoryFinisher({
-        winnerClass,
-        winnerHeadline,
-        winnerPlayerName: winnerNames || undefined,
-        winnerSubtitle: res.handName.toUpperCase(),
-        winnerIds: res.winnerIds,
-        key: finisherKey,
-      });
+      setVictoryFinisher(null);
+
+      if (cinematicEnabledRef.current) {
+        setClassCinematic({
+          key: finisherKey,
+          classId: winnerClass,
+          trigger: hasKnockout ? 'knockout' : 'round_victory',
+          actorName: winnerNames || winnerClassName,
+          headline: hasKnockout ? 'KNOCKOUT!' : winnerHeadline,
+          subtitle: `${res.handName.toUpperCase()} · ${res.totalDamage} DMG`,
+          eliminatedNames: hasKnockout ? eliminatedNames : undefined,
+          durationMs: hasKnockout ? 2000 : 1850,
+        });
+      } else {
+        setClassCinematic(null);
+        setCompletedCinematicFingerprint(fingerprint);
+      }
 
       triggerTableShake('heavy');
       soundManager.playClassSkill(winnerClass);
@@ -390,11 +437,7 @@ export function App() {
           pushVsAiChatMessage(primaryWinner, reaction);
         }, 550);
       }
-
-      const clearTimer = window.setTimeout(() => {
-        setVictoryFinisher((curr) => (curr?.key === finisherKey ? null : curr));
-      }, 2600);
-      return () => window.clearTimeout(clearTimer);
+      return;
     }
 
     if (activeRoom.phase === 'game_over') {
@@ -407,25 +450,35 @@ export function App() {
         activeRoom.players[0];
       const winnerClass: ClassId = champ?.classId ?? 'rogue';
       const className = CLASSES[winnerClass].name.toUpperCase();
+      const eliminatedNames = (activeRoom.lastCombatResult?.eliminatedIds ?? []).map(
+        (id) => activeRoom.players.find((p) => p.id === id)?.nickname ?? id
+      );
       const finisherKey = Date.now();
 
       setSkillCutscene(null);
-      setVictoryFinisher({
-        winnerClass,
-        winnerHeadline: `${className} WINS!`,
-        winnerPlayerName: champ ? champ.nickname : undefined,
-        winnerSubtitle: 'CHAMPION',
-        winnerIds: champ ? [champ.id] : [],
-        key: finisherKey,
-      });
+      setVictoryFinisher(null);
+
+      if (cinematicEnabledRef.current) {
+        setClassCinematic({
+          key: finisherKey,
+          classId: winnerClass,
+          trigger: 'match_victory',
+          actorName: champ ? champ.nickname : className,
+          headline: `${className} WINS!`,
+          subtitle: activeRoom.lastCombatResult
+            ? `${activeRoom.lastCombatResult.handName.toUpperCase()} · CHAMPION`
+            : 'CHAMPION',
+          eliminatedNames: eliminatedNames.length > 0 ? eliminatedNames : undefined,
+          durationMs: 2150,
+        });
+      } else {
+        setClassCinematic(null);
+        setCompletedCinematicFingerprint(fingerprint);
+      }
+
       triggerTableShake('heavy');
       soundManager.playClassSkill(winnerClass);
       soundManager.play('victory', { volume: 0.88, delayMs: 260 });
-
-      const clearTimer = window.setTimeout(() => {
-        setVictoryFinisher((curr) => (curr?.key === finisherKey ? null : curr));
-      }, 3000);
-      return () => window.clearTimeout(clearTimer);
     }
   }, [activeRoom?.phase, activeRoom?.roundNumber, activeRoom?.lastCombatResult]);
 
@@ -456,11 +509,12 @@ export function App() {
     prevCommunityCountRef.current = nextLen;
   }, [activeRoom?.phase, activeRoom?.communityCards.length]);
 
-  // Detect ALL-IN transitions + live multiplayer opponent action logs (raise/call/check/fold/all-in)
+  // Detect ALL-IN transitions, mid-round knockouts, + live multiplayer opponent action logs
   useEffect(() => {
     if (!activeRoom || activeRoom.phase === 'lobby') {
       prevPlayersSnapRef.current = {};
       prevRoomMetaRef.current = null;
+      lastMidRoundKoKeyRef.current = null;
       setAllInCutscene(null);
       return;
     }
@@ -479,6 +533,54 @@ export function App() {
       prevMeta.roundNumber === activeRoom.roundNumber;
 
     if (isBettingPhase) {
+      // Detect mid-round eliminations (e.g., lethal Warlock Soul Siphon or start-of-round Pyromancer Burn)
+      const newlyEliminated = activeRoom.players.filter((p) => {
+        const prev = prevMap[p.id];
+        if (!prev) return false;
+        const wasAlive = prev.status !== 'eliminated' && prev.hp > 0;
+        const isNowOut = p.status === 'eliminated' || p.hp <= 0;
+        return wasAlive && isNowOut;
+      });
+
+      if (newlyEliminated.length > 0) {
+        const koFingerprint = `${activeRoom.roomCode}-${activeRoom.roundNumber}-ko-${newlyEliminated.map((p) => p.id).join(',')}`;
+        if (lastMidRoundKoKeyRef.current !== koFingerprint) {
+          lastMidRoundKoKeyRef.current = koFingerprint;
+          const victimIds = newlyEliminated.map((p) => p.id);
+          const victimNames = newlyEliminated.map((p) => p.nickname);
+          const recentSkill = lastSkillImpactRef.current;
+          const matchedSkill =
+            recentSkill && Date.now() - recentSkill.at <= 4500 ? recentSkill : null;
+          const fallbackActor =
+            activeRoom.players.find(
+              (p) => p.id === (prevMeta?.activeTurnPlayerId ?? activeRoom.activeTurnPlayerId)
+            ) ?? activeRoom.players.find((p) => p.status !== 'eliminated');
+          const killerClass: ClassId =
+            matchedSkill?.classId ?? fallbackActor?.classId ?? 'warlock';
+          const killerName =
+            matchedSkill?.actorName ?? fallbackActor?.nickname ?? CLASSES[killerClass].name;
+
+          flashHitPlayers(victimIds);
+          triggerTableShake('heavy');
+          soundManager.playClassSkill(killerClass);
+          soundManager.play('player_hit', { volume: 0.85, pitchJitter: 0.05, delayMs: 140 });
+
+          if (cinematicEnabledRef.current) {
+            setSkillCutscene(null);
+            setClassCinematic({
+              key: Date.now() + Math.floor(Math.random() * 1000),
+              classId: killerClass,
+              trigger: 'knockout',
+              actorName: killerName,
+              headline: 'KNOCKOUT!',
+              subtitle: `${victimNames.join(' & ').toUpperCase()} ELIMINATED!`,
+              eliminatedNames: victimNames,
+              durationMs: 1750,
+            });
+          }
+        }
+      }
+
       let liveActionLogged = false;
 
       for (const p of activeRoom.players) {
@@ -606,7 +708,7 @@ export function App() {
 
   // VS AI Mode: Natural-paced AI Bot Turn Scheduler (breathing gap + THINKING... indicator + skill/phase pauses)
   useEffect(() => {
-    if (!vsAiMode || !aiSession) {
+    if (!vsAiMode || !aiSession || classCinematic) {
       setThinkingBotId(null);
       return;
     }
@@ -725,7 +827,7 @@ export function App() {
       if (actionTimer !== null) window.clearTimeout(actionTimer);
       setThinkingBotId(null);
     };
-  }, [vsAiMode, aiSession]);
+  }, [vsAiMode, aiSession, classCinematic]);
 
   // VS AI Mode: All-In Auto-Runout Stepper (opens remaining streets with comfortable dramatic cadence -> Showdown)
   useEffect(() => {
@@ -879,6 +981,8 @@ export function App() {
           setVsAiMode(true);
           setSkillTargeting(false);
           setVictoryFinisher(null);
+          setClassCinematic(null);
+          setCompletedCinematicFingerprint(null);
           setSecondsLeft(TURN_TIMER_SECONDS);
         }}
       />
@@ -917,6 +1021,21 @@ export function App() {
   const handleChangeSfxVolume = (volume: number) => {
     soundManager.setSfxVolume(volume);
     setAudioSettings(soundManager.getAudioSettings());
+  };
+
+  const handleToggleCinematic = () => {
+    setCinematicEnabled((prev) => {
+      const next = !prev;
+      saveCinematicVfxEnabled(next);
+      if (!next) {
+        setClassCinematic(null);
+        setVictoryFinisher(null);
+        if (lastFinisherKeyRef.current) {
+          setCompletedCinematicFingerprint(lastFinisherKeyRef.current);
+        }
+      }
+      return next;
+    });
   };
 
   const handleSendChat = (payload: { text?: string; emote?: EmoteId }) => {
@@ -1071,10 +1190,32 @@ export function App() {
     clearAiAuxTimers();
     setThinkingBotId(null);
     setVictoryFinisher(null);
+    setClassCinematic(null);
+    setCompletedCinematicFingerprint(null);
     if (isLiveMode) {
       socketApi.nextRound();
     } else {
       setAiSession((prev) => (prev ? startNextAiRound(prev) : prev));
+    }
+  };
+
+  const currentEndPhaseFingerprint =
+    roomState.phase === 'showdown' && roomState.lastCombatResult
+      ? `${roomState.roomCode}-${roomState.roundNumber}-showdown-${roomState.lastCombatResult.winnerIds.join(',')}-${roomState.lastCombatResult.totalDamage}`
+      : roomState.phase === 'game_over'
+        ? `${roomState.roomCode}-${roomState.roundNumber}-game_over`
+        : null;
+
+  const isEndCinematicPending =
+    Boolean(classCinematic) ||
+    (cinematicEnabled &&
+      currentEndPhaseFingerprint !== null &&
+      completedCinematicFingerprint !== currentEndPhaseFingerprint);
+
+  const handleCinematicComplete = () => {
+    setClassCinematic(null);
+    if (currentEndPhaseFingerprint) {
+      setCompletedCinematicFingerprint(currentEndPhaseFingerprint);
     }
   };
 
@@ -1099,6 +1240,8 @@ export function App() {
     clearAiAuxTimers();
     setThinkingBotId(null);
     setVictoryFinisher(null);
+    setClassCinematic(null);
+    setCompletedCinematicFingerprint(null);
     setSkillCutscene(null);
     if (isLiveMode) {
       socketApi.leaveRoom();
@@ -1130,9 +1273,11 @@ export function App() {
         muted={audioSettings.muted}
         bgmVolume={audioSettings.bgmVolume}
         sfxVolume={audioSettings.sfxVolume}
+        cinematicEnabled={cinematicEnabled}
         onToggleMute={handleToggleMute}
         onChangeBgmVolume={handleChangeBgmVolume}
         onChangeSfxVolume={handleChangeSfxVolume}
+        onToggleCinematic={handleToggleCinematic}
         onBackToLobby={handleExitToLobby}
       />
 
@@ -1231,6 +1376,7 @@ export function App() {
               actionToast={
                 actionToast &&
                 !victoryFinisher &&
+                !classCinematic &&
                 !allInCutscene &&
                 !roundStartCutscene &&
                 !skillCutscene
@@ -1258,6 +1404,12 @@ export function App() {
       {/* FULL-STAGE CLASS-SKILL VICTORY FINISHER OVERLAY (non-blocking beam, VFX sweep, chip burst, VICTORY banner) */}
       <VictoryFinisher finisher={victoryFinisher} />
 
+      {/* CLASS CINEMATIC FINISHER / KNOCKOUT OVERLAY (video-first with 16-bit pixel-art fallback + SKIP) */}
+      <ClassCinematicOverlay
+        cinematic={classCinematic}
+        onComplete={handleCinematicComplete}
+      />
+
       {/* SOLID FULL-WIDTH BOTTOM HUD BAR */}
       <PlayerHud
         player={localPlayer}
@@ -1280,13 +1432,18 @@ export function App() {
 
       {/* SHOWDOWN MODAL OVERLAY */}
       <ShowdownOverlay
-        result={roomState.phase === 'showdown' ? roomState.lastCombatResult : null}
+        result={
+          roomState.phase === 'showdown' && !isEndCinematicPending
+            ? roomState.lastCombatResult
+            : null
+        }
         players={roomState.players}
+        skipIntro
         onClose={handleNextRoundOrClose}
       />
 
       {/* GAME OVER VICTORY SHOW-OFF MODAL */}
-      {roomState.phase === 'game_over' && (
+      {roomState.phase === 'game_over' && !isEndCinematicPending && (
         <VictoryModal
           winner={survivorWinner ?? null}
           players={roomState.players}
@@ -1304,6 +1461,8 @@ export function App() {
               lastWasSkill: false,
             };
             setVictoryFinisher(null);
+            setClassCinematic(null);
+            setCompletedCinematicFingerprint(null);
             if (isLiveMode) {
               socketApi.startGame();
             } else {

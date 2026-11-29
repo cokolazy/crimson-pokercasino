@@ -13,9 +13,11 @@ interface TopBarProps {
   muted: boolean;
   bgmVolume: number;
   sfxVolume: number;
+  cinematicEnabled?: boolean;
   onToggleMute: () => void;
   onChangeBgmVolume: (volume: number) => void;
   onChangeSfxVolume: (volume: number) => void;
+  onToggleCinematic?: () => void;
   onBackToLobby?: () => void;
   devControls?: {
     currentClass: ClassId;
@@ -54,9 +56,11 @@ export function TopBar({
   muted,
   bgmVolume,
   sfxVolume,
+  cinematicEnabled = true,
   onToggleMute,
   onChangeBgmVolume,
   onChangeSfxVolume,
+  onToggleCinematic,
   onBackToLobby,
   devControls,
 }: TopBarProps) {
@@ -165,13 +169,13 @@ export function TopBar({
             {copied ? 'COPIED!' : `#${roomCode}`}
           </button>
 
-          {/* AudioSettingsPopover Trigger & Dropdown */}
+          {/* Game & Audio Settings Popover Trigger & Dropdown */}
           <div ref={audioMenuRef} className="relative">
             <button
               type="button"
               onClick={() => setShowAudioPopover((v) => !v)}
-              title="Pengaturan Audio (BGM & SFX)"
-              aria-label="Pengaturan Audio"
+              title="Pengaturan Audio & Cinematic VFX"
+              aria-label="Pengaturan Game"
               aria-expanded={showAudioPopover}
               className={`pixel-btn px-2 py-1 text-xs sm:text-sm font-pixel-ui flex items-center gap-1 ${
                 muted
@@ -189,7 +193,7 @@ export function TopBar({
               <div className="absolute right-0 top-full mt-2 z-50 w-64 max-w-[calc(100vw-1rem)] pixel-panel p-3.5 text-[#F8F9FA] shadow-[0_12px_28px_rgba(0,0,0,0.85)]">
                 <div className="flex items-center justify-between border-b-2 border-[#323A52] pb-2 mb-3">
                   <span className="font-pixel-title text-[9px] sm:text-[10px] text-[#FFE45E] tracking-wider">
-                    AUDIO SETTINGS
+                    GAME SETTINGS
                   </span>
                   <button
                     type="button"
@@ -261,6 +265,36 @@ export function TopBar({
                     }}
                   />
                 </div>
+
+                {/* Cinematic VFX Finisher Cutscene Toggle */}
+                {onToggleCinematic && (
+                  <div className="mb-3 pt-2.5 border-t-2 border-[#2A3248] flex items-center justify-between gap-2">
+                    <div className="min-w-0 text-left">
+                      <div className="font-pixel-title text-[8px] sm:text-[9px] text-[#F472B6] tracking-wider">
+                        CINEMATIC VFX
+                      </div>
+                      <div className="font-pixel-ui text-[10px] text-[#94A3B8] leading-tight">
+                        Cutscene KO &amp; Victory
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={cinematicEnabled}
+                      onClick={() => {
+                        soundManager.play('card_deal', { volume: 0.45, pitchJitter: 0.04 });
+                        onToggleCinematic();
+                      }}
+                      className={`shrink-0 pixel-chip-btn px-2.5 py-1 font-pixel-title text-[8px] sm:text-[9px] tracking-wider ${
+                        cinematicEnabled
+                          ? 'bg-[#2F7A46] border-[#4ADE80] text-[#F0FFF4]'
+                          : 'bg-[#272E42] border-[#475569] text-[#94A3B8]'
+                      }`}
+                    >
+                      {cinematicEnabled ? 'ON' : 'OFF'}
+                    </button>
+                  </div>
+                )}
 
                 {/* Quick Mute All Toggle */}
                 <button

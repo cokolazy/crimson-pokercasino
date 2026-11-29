@@ -1132,8 +1132,521 @@
   will-change: opacity, transform;
 }
 
+/* ============================================================================
+   16-bit Native Per-Class Cinematic Finisher Animations (GPU 60fps: transform/opacity only)
+   ============================================================================ */
+
+@keyframes cinematic-backdrop-in {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@keyframes cinematic-bar-top {
+  0% {
+    transform: translate3d(0, -100%, 0);
+  }
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes cinematic-bar-bottom {
+  0% {
+    transform: translate3d(0, 100%, 0);
+  }
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes cinematic-stage-slam {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.86);
+  }
+  42% {
+    opacity: 1;
+    transform: translate3d(0, -2px, 0) scale(1.03);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes cinematic-progress-scale {
+  0% {
+    transform: scaleX(1);
+  }
+  100% {
+    transform: scaleX(0);
+  }
+}
+
+/* PYROMANCER: heat shockwave + radial ember burst + rising flames */
+@keyframes cine-pyro-wave {
+  0% {
+    opacity: 0.95;
+    transform: translate3d(-50%, -50%, 0) scale(0.25);
+  }
+  70% {
+    opacity: 0.65;
+    transform: translate3d(-50%, -50%, 0) scale(1.55);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-50%, -50%, 0) scale(2.15);
+  }
+}
+
+@keyframes cine-pyro-pillar {
+  0% {
+    opacity: 0;
+    transform: translate3d(-50%, 16%, 0) scaleX(0.4) scaleY(0.35);
+  }
+  26% {
+    opacity: 0.9;
+    transform: translate3d(-50%, 0, 0) scaleX(1.12) scaleY(1.06);
+  }
+  60% {
+    opacity: 0.68;
+    transform: translate3d(-50%, -4%, 0) scaleX(0.94) scaleY(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-50%, -10%, 0) scaleX(1.2) scaleY(1.12);
+  }
+}
+
+@keyframes cine-ember-burst {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) scale(0.5);
+  }
+  18% {
+    opacity: 1;
+    transform: translate3d(calc(var(--dx, 40px) * 0.45), calc(var(--dy, -40px) * 0.45), 0) scale(1.2);
+  }
+  78% {
+    opacity: 0.85;
+    transform: translate3d(var(--dx, 40px), var(--dy, -40px), 0) scale(0.95);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(calc(var(--dx, 40px) * 1.2), calc(var(--dy, -40px) * 1.25 - 24px), 0) scale(0.4);
+  }
+}
+
+@keyframes cine-ember-rise {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 18px, 0) scale(0.8);
+  }
+  24% {
+    opacity: 0.95;
+  }
+  80% {
+    opacity: 0.72;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--drift-x, 12px), -110px, 0) scale(0.45);
+  }
+}
+
+/* WARLOCK: dark stepped vortex + pulsing curse runes + inward soul pull */
+@keyframes cine-warlock-vortex {
+  0% {
+    opacity: 0;
+    transform: translate3d(-50%, -50%, 0) scale(0.55) rotate(0deg);
+  }
+  18% {
+    opacity: 0.92;
+    transform: translate3d(-50%, -50%, 0) scale(1.06) rotate(45deg);
+  }
+  82% {
+    opacity: 0.78;
+    transform: translate3d(-50%, -50%, 0) scale(0.98) rotate(210deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-50%, -50%, 0) scale(1.18) rotate(270deg);
+  }
+}
+
+@keyframes cine-rune-pulse {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: scale(0.86);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.2);
+  }
+}
+
+@keyframes cine-soul-pull {
+  0% {
+    opacity: 0;
+    transform: translate3d(var(--sx, 110px), var(--sy, -60px), 0) scale(1.25);
+  }
+  24% {
+    opacity: 0.95;
+    transform: translate3d(calc(var(--sx, 110px) * 0.7), calc(var(--sy, -60px) * 0.7), 0) scale(1);
+  }
+  85% {
+    opacity: 0.85;
+    transform: translate3d(calc(var(--sx, 110px) * 0.14), calc(var(--sy, -60px) * 0.14), 0) scale(0.65);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) scale(0.2);
+  }
+}
+
+/* ROGUE & TRICKSTER: razor shadow slashes, mirage afterimage, crit glint */
+@keyframes cine-slash-a {
+  0% {
+    opacity: 0;
+    transform: translate3d(-50%, -50%, 0) rotate(-22deg) scaleX(0.05) scaleY(1.8);
+  }
+  22% {
+    opacity: 1;
+    transform: translate3d(-50%, -50%, 0) rotate(-22deg) scaleX(1.08) scaleY(1);
+  }
+  68% {
+    opacity: 0.85;
+    transform: translate3d(-50%, -50%, 0) rotate(-22deg) scaleX(1.15) scaleY(0.55);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-50%, -50%, 0) rotate(-22deg) scaleX(1.25) scaleY(0.15);
+  }
+}
+
+@keyframes cine-slash-b {
+  0% {
+    opacity: 0;
+    transform: translate3d(-50%, -50%, 0) rotate(20deg) scaleX(0.05) scaleY(1.8);
+  }
+  22% {
+    opacity: 1;
+    transform: translate3d(-50%, -50%, 0) rotate(20deg) scaleX(1.08) scaleY(1);
+  }
+  68% {
+    opacity: 0.85;
+    transform: translate3d(-50%, -50%, 0) rotate(20deg) scaleX(1.15) scaleY(0.55);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-50%, -50%, 0) rotate(20deg) scaleX(1.25) scaleY(0.15);
+  }
+}
+
+@keyframes cine-shadow-echo {
+  0% {
+    opacity: 0;
+    transform: translate3d(var(--echo-x, -26px), 0, 0) scale(0.95);
+  }
+  28% {
+    opacity: 0.65;
+    transform: translate3d(var(--echo-x, -26px), -2px, 0) scale(1.04);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(calc(var(--echo-x, -26px) * 1.9), 0, 0) scale(1.08);
+  }
+}
+
+@keyframes cine-crit-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.45) rotate(-10deg);
+  }
+  28% {
+    opacity: 1;
+    transform: scale(1.16) rotate(-4deg);
+  }
+  75% {
+    opacity: 1;
+    transform: scale(1) rotate(-3deg);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.92) rotate(0deg);
+  }
+}
+
+@keyframes cine-mirage-card {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) rotate(0deg) scale(0.5);
+  }
+  25% {
+    opacity: 0.95;
+    transform: translate3d(calc(var(--dx, 80px) * 0.55), calc(var(--dy, -40px) * 0.55), 0) rotate(var(--rot, 24deg)) scale(1.08);
+  }
+  80% {
+    opacity: 0.8;
+    transform: translate3d(var(--dx, 80px), var(--dy, -40px), 0) rotate(calc(var(--rot, 24deg) * 1.6)) scale(0.95);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(calc(var(--dx, 80px) * 1.25), calc(var(--dy, -40px) * 1.25), 0) rotate(calc(var(--rot, 24deg) * 2)) scale(0.65);
+  }
+}
+
+/* VANGUARD: downward shield/hammer slam + steel-gold shockwave + fortress pulse */
+@keyframes cine-vanguard-slam {
+  0% {
+    opacity: 0;
+    transform: translate3d(-50%, -95%, 0) scaleY(0.5);
+  }
+  24% {
+    opacity: 1;
+    transform: translate3d(-50%, 0, 0) scaleY(1.08);
+  }
+  58% {
+    opacity: 0.82;
+    transform: translate3d(-50%, 0, 0) scaleY(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-50%, 8%, 0) scaleX(1.35) scaleY(0.85);
+  }
+}
+
+@keyframes cine-aegis-shock {
+  0% {
+    opacity: 0;
+    transform: translate3d(-50%, -50%, 0) scale(0.35);
+  }
+  24% {
+    opacity: 0.95;
+    transform: translate3d(-50%, -50%, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-50%, -50%, 0) scale(2.05);
+  }
+}
+
+@keyframes cine-fortress-aura {
+  0%,
+  100% {
+    opacity: 0.52;
+    transform: translate3d(-50%, -50%, 0) scale(0.96);
+  }
+  50% {
+    opacity: 0.95;
+    transform: translate3d(-50%, -50%, 0) scale(1.05);
+  }
+}
+
+/* CHRONOMANCER: stepped clock/hourglass fracture + time pulse + freeze-burst shards */
+@keyframes cine-chrono-dial {
+  0% {
+    opacity: 0;
+    transform: translate3d(-50%, -50%, 0) scale(0.6) rotate(0deg);
+  }
+  20% {
+    opacity: 0.95;
+    transform: translate3d(-50%, -50%, 0) scale(1.06) rotate(30deg);
+  }
+  65% {
+    opacity: 0.88;
+    transform: translate3d(-50%, -50%, 0) scale(1) rotate(90deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-50%, -50%, 0) scale(1.16) rotate(120deg);
+  }
+}
+
+@keyframes cine-chrono-pulse {
+  0% {
+    opacity: 0;
+    transform: translate3d(-50%, -50%, 0) scale(0.3);
+  }
+  30% {
+    opacity: 0.95;
+    transform: translate3d(-50%, -50%, 0) scale(1.18);
+  }
+  62% {
+    opacity: 0.88;
+    transform: translate3d(-50%, -50%, 0) scale(1.22);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(-50%, -50%, 0) scale(1.95);
+  }
+}
+
+@keyframes cine-freeze-shard {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) scale(0.4) rotate(45deg);
+  }
+  26% {
+    opacity: 1;
+    transform: translate3d(var(--dx, 70px), var(--dy, -40px), 0) scale(1.15) rotate(45deg);
+  }
+  72% {
+    opacity: 0.95;
+    transform: translate3d(var(--dx, 70px), var(--dy, -40px), 0) scale(1.05) rotate(45deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(calc(var(--dx, 70px) * 1.18), calc(var(--dy, -40px) * 1.18), 0) scale(0.6) rotate(45deg);
+  }
+}
+
+.animate-cinematic-backdrop {
+  animation: cinematic-backdrop-in 180ms ease-out forwards;
+}
+
+.animate-cinematic-bar-top {
+  animation: cinematic-bar-top 220ms cubic-bezier(0.18, 0.9, 0.3, 1) forwards;
+  will-change: transform;
+}
+
+.animate-cinematic-bar-bottom {
+  animation: cinematic-bar-bottom 220ms cubic-bezier(0.18, 0.9, 0.3, 1) forwards;
+  will-change: transform;
+}
+
+.animate-cinematic-stage {
+  animation: cinematic-stage-slam 360ms cubic-bezier(0.18, 0.9, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.animate-cinematic-progress {
+  transform-origin: left center;
+  animation: cinematic-progress-scale var(--cinematic-duration, 1900ms) linear forwards;
+  will-change: transform;
+}
+
+.animate-cine-pyro-wave {
+  animation: cine-pyro-wave 1050ms cubic-bezier(0.16, 0.88, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.animate-cine-pyro-pillar {
+  animation: cine-pyro-pillar 1250ms ease-out forwards;
+  will-change: transform, opacity;
+}
+
+.animate-cine-ember-burst {
+  animation: cine-ember-burst 1150ms cubic-bezier(0.16, 0.85, 0.32, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.animate-cine-ember-rise {
+  animation: cine-ember-rise 1350ms ease-out infinite;
+  will-change: transform, opacity;
+}
+
+.animate-cine-warlock-vortex {
+  animation: cine-warlock-vortex 1650ms steps(14) forwards;
+  will-change: transform, opacity;
+}
+
+.animate-cine-rune-pulse {
+  animation: cine-rune-pulse 680ms steps(3) infinite;
+  will-change: transform, opacity;
+}
+
+.animate-cine-soul-pull {
+  animation: cine-soul-pull 1100ms cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  will-change: transform, opacity;
+}
+
+.animate-cine-slash-a {
+  animation: cine-slash-a 720ms cubic-bezier(0.14, 0.95, 0.32, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.animate-cine-slash-b {
+  animation: cine-slash-b 720ms cubic-bezier(0.14, 0.95, 0.32, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.animate-cine-shadow-echo {
+  animation: cine-shadow-echo 820ms steps(5) forwards;
+  will-change: transform, opacity;
+}
+
+.animate-cine-crit-pop {
+  animation: cine-crit-pop 1100ms steps(6) forwards;
+  will-change: transform, opacity;
+}
+
+.animate-cine-mirage-card {
+  animation: cine-mirage-card 1200ms cubic-bezier(0.18, 0.88, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.animate-cine-vanguard-slam {
+  animation: cine-vanguard-slam 960ms cubic-bezier(0.18, 0.92, 0.28, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.animate-cine-aegis-shock {
+  animation: cine-aegis-shock 1000ms cubic-bezier(0.14, 0.88, 0.32, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.animate-cine-fortress-aura {
+  animation: cine-fortress-aura 900ms steps(4) infinite;
+  will-change: transform, opacity;
+}
+
+.animate-cine-chrono-dial {
+  animation: cine-chrono-dial 1600ms steps(12) forwards;
+  will-change: transform, opacity;
+}
+
+.animate-cine-chrono-pulse {
+  animation: cine-chrono-pulse 1200ms cubic-bezier(0.18, 0.85, 0.35, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.animate-cine-freeze-shard {
+  animation: cine-freeze-shard 1250ms steps(8) forwards;
+  will-change: transform, opacity;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .animate-floor-candle-glow {
-    animation: none;
+  .animate-floor-candle-glow,
+  .animate-cinematic-bar-top,
+  .animate-cinematic-bar-bottom,
+  .animate-cinematic-stage,
+  .animate-cine-pyro-wave,
+  .animate-cine-pyro-pillar,
+  .animate-cine-ember-burst,
+  .animate-cine-ember-rise,
+  .animate-cine-warlock-vortex,
+  .animate-cine-rune-pulse,
+  .animate-cine-soul-pull,
+  .animate-cine-slash-a,
+  .animate-cine-slash-b,
+  .animate-cine-shadow-echo,
+  .animate-cine-crit-pop,
+  .animate-cine-mirage-card,
+  .animate-cine-vanguard-slam,
+  .animate-cine-aegis-shock,
+  .animate-cine-fortress-aura,
+  .animate-cine-chrono-dial,
+  .animate-cine-chrono-pulse,
+  .animate-cine-freeze-shard,
+  .animate-impact-flash,
+  .animate-portrait-breathe,
+  .animate-vfx-idle-pulse {
+    animation: none !important;
   }
 }
