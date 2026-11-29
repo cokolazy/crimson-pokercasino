@@ -206,9 +206,9 @@ export function PlayerHud({
     >
       <div className="mx-auto w-full max-w-[1480px] flex flex-col md:flex-row items-stretch md:items-end justify-between gap-2 sm:gap-3.5">
         {/* LEFT + CENTER-LEFT GROUP: Status Panel + Fanned Hole Cards */}
-        <div className="flex items-end justify-between md:justify-start gap-2 sm:gap-4 md:gap-4 lg:gap-5">
+        <div className="flex items-end justify-between md:justify-start gap-1.5 sm:gap-4 md:gap-4 lg:gap-5">
           {/* 1. Player Status Panel (Bottom-Left) with clean separated Countdown Bar on top */}
-          <div className="relative flex-1 min-w-0 max-w-[265px] sm:max-w-[330px] md:w-[270px] lg:w-[325px] xl:w-[348px] flex flex-col gap-1.5">
+          <div className="relative flex-1 min-w-0 max-w-[275px] sm:max-w-[336px] md:w-[274px] lg:w-[328px] xl:w-[352px] flex flex-col gap-1.5">
             {/* Brief 16-bit Chat / Emote Bubble above Player Avatar */}
             {chatBubble && (() => {
               const em = chatBubble.emote ? EMOTE_MAP[chatBubble.emote] : null;
@@ -277,9 +277,9 @@ export function PlayerHud({
               </div>
             )}
 
-            {/* Main Player Status Box */}
+            {/* Main Player Status Box (generous bottom padding so SHD bar never clips against gold border) */}
             <div
-              className={`relative p-1.5 sm:p-2.5 flex items-center gap-2 sm:gap-3 ${
+              className={`relative px-2 pt-2 pb-2.5 sm:px-2.5 sm:pt-2.5 sm:pb-3 flex items-center gap-1.5 sm:gap-3 ${
                 isMyTurn && !isKO
                   ? `pixel-panel-active ${isUrgent ? 'animate-timer-urgent-shake' : ''}`
                   : 'pixel-panel'
@@ -289,25 +289,26 @@ export function PlayerHud({
                 classId={classId}
                 hit={isHit}
                 eliminated={isKO}
-                sizeClass="w-12 h-12 sm:w-[68px] sm:h-[68px] lg:w-[72px] lg:h-[72px]"
+                sizeClass="w-11 h-11 sm:w-[68px] sm:h-[68px] lg:w-[72px] lg:h-[72px]"
               />
 
               <div className="min-w-0 flex-1 flex flex-col gap-1 sm:gap-1.5">
-                {/* Player Nickname directly above Class Name + Shield/Burn Icons */}
-                <div className="flex items-start justify-between gap-1">
-                  <div className="min-w-0 flex flex-col leading-none gap-0.5">
-                    <span className="pixel-text-outline font-pixel-ui text-[10px] sm:text-xs font-bold text-[#F8F9FA] tracking-wide truncate">
+                {/* Player Nickname directly above Class Name + Status Icons */}
+                <div className="flex items-start justify-between gap-1 min-w-0">
+                  <div className="min-w-0 flex-1 flex flex-col leading-tight gap-0.5">
+                    <span className="pixel-text-outline font-pixel-ui text-[10px] sm:text-xs font-bold text-[#F8F9FA] tracking-normal sm:tracking-wide truncate">
                       {player.nickname}
                     </span>
-                    <span className="pixel-text-outline font-pixel-title text-[9px] sm:text-xs text-[#FFE45E] tracking-wide whitespace-nowrap">
+                    <span className="pixel-text-outline font-pixel-title text-[8px] sm:text-xs text-[#FFE45E] tracking-normal sm:tracking-wide truncate">
                       {classDef.name.toUpperCase()}
                     </span>
                   </div>
 
                   <div className="flex items-center gap-1 shrink-0">
+                    {/* Desktop quick Shield pill (hidden on <640px so player name has full width; full SHD bar is right below) */}
                     <span
                       title={`Shield / Armor: ${player.armor}/${maxShield}`}
-                      className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 border font-pixel-title text-[7px] sm:text-[8px] leading-none shadow-[0_2px_0_#000] ${
+                      className={`hidden sm:inline-flex items-center gap-0.5 px-1.5 py-0.5 border font-pixel-title text-[8px] leading-none shadow-[0_2px_0_#000] ${
                         player.armor > 0
                           ? 'bg-[#162942] border-[#6392C6] text-[#DCEEFF]'
                           : 'bg-[#171C28] border-[#334155] text-[#64748B]'
@@ -322,20 +323,20 @@ export function PlayerHud({
                       {player.armor}
                     </span>
                     {isAllIn && (
-                      <span className="bg-[#991B1B] border border-[#FFE45E] px-1.5 py-0.5 font-pixel-title text-[7px] sm:text-[8px] text-[#FFE45E] tracking-wider shadow-[0_2px_0_#000]">
+                      <span className="bg-[#991B1B] border border-[#FFE45E] px-1 sm:px-1.5 py-0.5 font-pixel-title text-[7px] sm:text-[8px] text-[#FFE45E] tracking-wider shadow-[0_2px_0_#000]">
                         ALL-IN
                       </span>
                     )}
                     {player.burnDamage > 0 && (
                       <span
                         title={`Burn -${player.burnDamage}`}
-                        className="pixel-text-outline flex items-center gap-0.5 text-[10px] sm:text-xs font-bold text-[#FF6B1A]"
+                        className="pixel-text-outline flex items-center gap-0.5 text-[9px] sm:text-xs font-bold text-[#FF6B1A]"
                       >
                         <img
                           src="/assets/ui/icon_burn.png"
                           alt="Burn"
                           draggable={false}
-                          className="w-4 h-4 sm:w-5 sm:h-5 pixelated"
+                          className="w-3.5 h-3.5 sm:w-5 sm:h-5 pixelated"
                         />
                         -{player.burnDamage}
                       </span>
@@ -344,7 +345,7 @@ export function PlayerHud({
                 </div>
 
                 {/* Thick HP Bar */}
-                <div className="flex items-center gap-1.5">
+                <div className="flex items-center gap-1.5 shrink-0">
                   <span className="pixel-text-outline hidden sm:inline-block font-pixel-title text-[8px] text-[#FF6B6B] w-7 shrink-0">
                     HP
                   </span>
@@ -359,14 +360,14 @@ export function PlayerHud({
                       className="h-full bg-[#D92525] shadow-[inset_0_2px_0_#FF6B6B,inset_0_-2px_0_#8F1414]"
                       style={{ width: `${hpPct}%` }}
                     />
-                    <span className="pixel-text-outline absolute inset-0 flex items-center justify-center text-[9px] sm:text-[11px] font-bold text-white whitespace-nowrap">
+                    <span className="pixel-text-outline absolute inset-0 flex items-center justify-center text-[9px] sm:text-[11px] leading-none font-bold text-white whitespace-nowrap">
                       {player.hp}/{player.maxHp}
                     </span>
                   </div>
                 </div>
 
                 {/* Thick MP Bar */}
-                <div className="flex items-center gap-1.5">
+                <div className="flex items-center gap-1.5 shrink-0">
                   <span className="pixel-text-outline hidden sm:inline-block font-pixel-title text-[8px] text-[#7AD7FF] w-7 shrink-0">
                     MP
                   </span>
@@ -381,14 +382,14 @@ export function PlayerHud({
                       className="h-full bg-[#2574DB] shadow-[inset_0_2px_0_#7AD7FF,inset_0_-2px_0_#16488C]"
                       style={{ width: `${mpPct}%` }}
                     />
-                    <span className="pixel-text-outline absolute inset-0 flex items-center justify-center text-[9px] sm:text-[11px] font-bold text-white whitespace-nowrap">
+                    <span className="pixel-text-outline absolute inset-0 flex items-center justify-center text-[9px] sm:text-[11px] leading-none font-bold text-white whitespace-nowrap">
                       {player.mana}/{classDef.baseMana}
                     </span>
                   </div>
                 </div>
 
                 {/* Dedicated Silver-Blue Shield / Armor Bar */}
-                <div className="flex items-center gap-1.5" title={`Shield ${player.armor}/${maxShield}`}>
+                <div className="flex items-center gap-1.5 shrink-0" title={`Shield ${player.armor}/${maxShield}`}>
                   <img
                     src="/assets/ui/icon_armor.png"
                     alt="Shield"
@@ -408,7 +409,7 @@ export function PlayerHud({
                       style={{ width: `${shieldPct}%` }}
                     />
                     <span
-                      className={`pixel-text-outline absolute inset-0 flex items-center justify-center text-[9px] sm:text-[11px] font-bold whitespace-nowrap ${
+                      className={`pixel-text-outline absolute inset-0 flex items-center justify-center text-[9px] sm:text-[11px] leading-none font-bold whitespace-nowrap ${
                         player.armor > 0 ? 'text-[#F0F7FF]' : 'text-[#94A3B8]'
                       }`}
                     >
@@ -437,10 +438,10 @@ export function PlayerHud({
           </div>
 
           {/* 2. Prominent Enlarged Fanned Hole Cards + Win Odds Badge rising cleanly above HUD bar */}
-          <div className="relative z-50 flex flex-col items-center gap-2 -mt-12 sm:-mt-16 md:-mt-18 mb-1 md:mb-0 shrink-0">
+          <div className="relative z-50 flex flex-col items-center gap-1.5 sm:gap-2 -mt-10 sm:-mt-16 md:-mt-18 mb-1 md:mb-0 shrink-0">
             {showOdds && handOdds && (
               <div
-                className={`px-3 py-1 sm:px-4 sm:py-1.5 border-[3px] font-pixel-title text-[10px] sm:text-xs md:text-sm tracking-wider whitespace-nowrap ${oddsBadgeClasses}`}
+                className={`px-2 py-0.5 sm:px-4 sm:py-1.5 border-2 sm:border-[3px] font-pixel-title text-[8px] sm:text-xs md:text-sm tracking-wide sm:tracking-wider whitespace-nowrap ${oddsBadgeClasses}`}
               >
                 <span className="pixel-text-outline">
                   {handOdds.handName} · <span className="font-bold">{handOdds.winPercent}% WIN</span>
@@ -465,7 +466,7 @@ export function PlayerHud({
                     faceDown={!card}
                     size="lg"
                     animate="deal"
-                    className="!w-[76px] !h-[108px] sm:!w-[94px] sm:!h-[132px] md:!w-[92px] md:!h-[130px] lg:!w-[108px] lg:!h-[152px]"
+                    className="!w-[68px] !h-[96px] sm:!w-[94px] sm:!h-[132px] md:!w-[92px] md:!h-[130px] lg:!w-[108px] lg:!h-[152px]"
                   />
                 </div>
               ))}
