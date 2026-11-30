@@ -163,10 +163,11 @@ export function Lobby({
 
   return (
     <div
-      className="lobby-scroll-container relative flex min-h-dvh w-full flex-col items-center justify-start sm:justify-center px-2.5 pt-2 pb-10 sm:p-6 overflow-y-auto bg-[#120A14]"
+      className="lobby-scroll-container relative flex min-h-dvh w-full flex-col items-center px-3 sm:p-6 overflow-y-auto bg-[#120A14]"
       style={{
         WebkitOverflowScrolling: 'touch',
-        paddingBottom: 'calc(2.75rem + env(safe-area-inset-bottom, 0px))',
+        paddingTop: 'calc(1.25rem + env(safe-area-inset-top, 0px))',
+        paddingBottom: 'calc(1.5rem + env(safe-area-inset-bottom, 0px))',
       }}
     >
       {/* Animated 16-Bit Dark-Fantasy Casino Pixel-Art Wallpaper + Scrim */}
@@ -194,7 +195,7 @@ export function Lobby({
         </div>
       )}
 
-      <div className="relative z-10 w-full max-w-3xl flex flex-col gap-1.5 sm:gap-4 sm:my-auto">
+      <div className="relative z-10 w-full max-w-3xl flex flex-col gap-2.5 sm:gap-4 my-auto">
         {/* Title Banner (compact on mobile <640px so Mode VS AI & Waiting Room controls fit above Safari nav bar) */}
         <div className="pixel-panel-active px-2.5 py-1.5 sm:px-6 sm:py-5 text-center bg-[#181B29]/95">
           <div className="flex items-center justify-center gap-1.5 sm:gap-2 mb-0.5 sm:mb-2">
