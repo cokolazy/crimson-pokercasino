@@ -155,6 +155,15 @@ export function Lobby({
     window.setTimeout(() => setCopiedMode((cur) => (cur === mode ? null : cur)), 1500);
   };
 
+  const handleMobileInputBlur = () => {
+    if (typeof window === 'undefined') return;
+    window.setTimeout(() => {
+      window.scrollTo({ top: 0, left: 0, behavior: 'smooth' });
+      document.documentElement.scrollLeft = 0;
+      document.body.scrollLeft = 0;
+    }, 120);
+  };
+
   const effectiveStatus: ConnectionStatus = connectionStatus ?? (connected ? 'online' : 'offline');
   const localPlayer = roomState?.players.find((p) => p.id === playerId) ?? null;
   const localClassDef = localPlayer ? CLASSES[localPlayer.classId ?? 'pyromancer'] : null;
@@ -163,7 +172,7 @@ export function Lobby({
 
   return (
     <div
-      className="lobby-scroll-container relative flex min-h-dvh w-full flex-col items-center px-3 sm:p-6 overflow-y-auto bg-[#120A14]"
+      className="lobby-scroll-container relative flex min-h-dvh w-full flex-col items-center px-3 sm:p-6 overflow-y-auto overflow-x-hidden bg-[#120A14]"
       style={{
         WebkitOverflowScrolling: 'touch',
         paddingTop: 'calc(1.25rem + env(safe-area-inset-top, 0px))',
@@ -286,10 +295,12 @@ export function Lobby({
                 id="nickname-input"
                 type="text"
                 maxLength={16}
+                autoComplete="off"
                 value={nickname}
                 onChange={(e) => setNickname(e.target.value)}
+                onBlur={handleMobileInputBlur}
                 placeholder="Masukkan nickname..."
-                className="w-full bg-[#0E111A] border-2 sm:border-[3px] border-[#3B445E] px-2.5 py-1.5 sm:px-3 sm:py-2.5 font-pixel-ui text-xs sm:text-sm text-[#F8F9FA] focus:border-[#FFE45E] focus:outline-none"
+                className="w-full min-w-0 bg-[#0E111A] border-2 sm:border-[3px] border-[#3B445E] px-2.5 py-1.5 sm:px-3 sm:py-2.5 font-pixel-ui text-base sm:text-sm leading-tight text-[#F8F9FA] focus:border-[#FFE45E] focus:outline-none"
               />
             </div>
 
@@ -357,10 +368,12 @@ export function Lobby({
                     <input
                       type="text"
                       maxLength={4}
+                      autoComplete="off"
                       value={roomCodeInput}
                       onChange={(e) => setRoomCodeInput(e.target.value.toUpperCase())}
-                      placeholder="KODE 4 HURUF"
-                      className="w-full bg-[#0A0D14] border-2 border-[#3B445E] px-2 py-1 sm:px-3 sm:py-2 font-pixel-title text-[10px] sm:text-xs text-[#FFE45E] uppercase tracking-widest focus:border-[#38BDF8] focus:outline-none"
+                      onBlur={handleMobileInputBlur}
+                      placeholder="KODE ROOM"
+                      className="w-full min-w-0 bg-[#0A0D14] border-2 border-[#3B445E] px-2 py-1 sm:px-3 sm:py-2 font-pixel-ui sm:font-pixel-title text-base sm:text-xs font-bold leading-tight text-[#FFE45E] uppercase tracking-wider sm:tracking-widest focus:border-[#38BDF8] focus:outline-none"
                     />
                   </div>
                   <button
@@ -579,10 +592,12 @@ export function Lobby({
                     </span>
                     <input
                       type="text"
+                      autoComplete="off"
                       value={lanHostInput}
                       onChange={(e) => setLanHostInput(e.target.value)}
+                      onBlur={handleMobileInputBlur}
                       placeholder="mis. 192.168.1.10"
-                      className="w-full bg-[#090C12] border border-[#3B445E] px-2 py-1 font-pixel-ui text-[10px] text-[#FFE45E] focus:border-[#38BDF8] focus:outline-none"
+                      className="w-full min-w-0 bg-[#090C12] border border-[#3B445E] px-2 py-1 font-pixel-ui text-base sm:text-[10px] leading-tight text-[#FFE45E] focus:border-[#38BDF8] focus:outline-none"
                     />
                   </div>
                 )}

@@ -187,10 +187,16 @@ export function ChatEmotePanel({
             <input
               type="text"
               maxLength={80}
+              autoComplete="off"
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
+              onBlur={() => {
+                window.setTimeout(() => {
+                  window.scrollTo({ top: 0, left: 0, behavior: 'smooth' });
+                }, 120);
+              }}
               placeholder="Ketik pesan..."
-              className="min-w-0 flex-1 bg-[#0B0E17] border-2 border-[#3B445E] px-2 py-1.5 font-pixel-ui text-[11px] text-[#F8FAFC] focus:border-[#FFE45E] focus:outline-none"
+              className="min-w-0 flex-1 bg-[#0B0E17] border-2 border-[#3B445E] px-2 py-1 sm:py-1.5 font-pixel-ui text-base sm:text-xs leading-tight text-[#F8FAFC] focus:border-[#FFE45E] focus:outline-none"
             />
             <button
               type="submit"
