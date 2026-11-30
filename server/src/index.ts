@@ -13,22 +13,81 @@ const VALID_EMOTES: ReadonlySet<EmoteId> = new Set(['taunt', 'angry', 'smile', '
 const parsedPort = Number(process.env.PORT);
 const PORT = Number.isFinite(parsedPort) && parsedPort > 0 ? parsedPort : 3001;
 
-const rawClientOrigin = process.env.CLIENT_ORIGIN?.trim();
-const corsOrigin: string | string[] =
-  !rawClientOrigin || rawClientOrigin === '*'
-    ? '*'
-    : rawClientOrigin
-        .split(',')
-        .map((origin) => origin.trim())
-        .filter(Boolean);
+const DEFAULT_ALLOWED_ORIGINS: readonly string[] = [
+  'https://crimson-pokercasino.vercel.app',
+];
+const VERCEL_SUBDOMAIN_PATTERN = /^https:\/\/[a-z0-9-]+(?:\.[a-z0-9-]+)*\.vercel\.app$/i;
+const LOCALHOST_ORIGIN_PATTERN = /^https?:\/\/(?:localhost|127\.0\.0\.1)(?::\d+)?$/i;
+
+function normalizeOrigin(origin: string): string {
+  return origin.trim().replace(/\/+$/, '');
+}
+
+const configuredOrigins = (process.env.CLIENT_ORIGIN ?? '')
+  .split(',')
+  .map(normalizeOrigin)
+  .filter(Boolean);
+
+const allowAllOrigins = configuredOrigins.includes('*');
+const allowedExactOrigins = new Set<string>(
+  [...DEFAULT_ALLOWED_ORIGINS, ...configuredOrigins]
+    .filter((entry) => entry !== '*' && !entry.includes('*'))
+    .map((entry) => normalizeOrigin(entry).toLowerCase())
+);
+const allowedWildcardPatterns: RegExp[] = configuredOrigins
+  .filter((entry) => entry !== '*' && entry.includes('*'))
+  .map((pattern) => {
+    const escaped = pattern
+      .replace(/[.+?^${}()|[\]\\]/g, '\\$&')
+      .replace(/\*/g, '[a-z0-9-]+(?:\\.[a-z0-9-]+)*');
+    return new RegExp(`^${escaped}$`, 'i');
+  });
+
+function isOriginAllowed(origin: string): boolean {
+  if (allowAllOrigins) return true;
+  const normalized = normalizeOrigin(origin);
+  if (!normalized) return false;
+  if (allowedExactOrigins.has(normalized.toLowerCase())) return true;
+  if (VERCEL_SUBDOMAIN_PATTERN.test(normalized)) return true;
+  if (LOCALHOST_ORIGIN_PATTERN.test(normalized)) return true;
+  return allowedWildcardPatterns.some((pattern) => pattern.test(normalized));
+}
+
+function buildHttpCorsHeaders(requestOriginHeader?: string): Record<string, string> {
+  const headers: Record<string, string> = {
+    Vary: 'Origin',
+    'Access-Control-Allow-Methods': 'GET, HEAD, POST, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+  };
+
+  if (requestOriginHeader) {
+    const normalized = normalizeOrigin(requestOriginHeader);
+    if (isOriginAllowed(normalized)) {
+      headers['Access-Control-Allow-Origin'] = normalized;
+      headers['Access-Control-Allow-Credentials'] = 'true';
+    }
+  } else if (allowAllOrigins) {
+    headers['Access-Control-Allow-Origin'] = '*';
+  }
+
+  return headers;
+}
 
 const httpServer = createServer((req, res) => {
   const pathname = (req.url ?? '/').split('?')[0];
+  const corsHeaders = buildHttpCorsHeaders(req.headers.origin);
+
+  if (req.method === 'OPTIONS') {
+    res.writeHead(204, corsHeaders);
+    res.end();
+    return;
+  }
+
   if (pathname === '/' || pathname === '/health') {
     res.writeHead(200, {
       'Content-Type': 'application/json',
-      'Access-Control-Allow-Origin': '*',
       'Cache-Control': 'no-store',
+      ...corsHeaders,
     });
     if (req.method === 'HEAD') {
       res.end();
@@ -44,13 +103,21 @@ const httpServer = createServer((req, res) => {
     );
     return;
   }
-  res.writeHead(404);
+  res.writeHead(404, corsHeaders);
   res.end();
 });
 
 const io = new Server<ClientToServerEvents, ServerToClientEvents>(httpServer, {
   cors: {
-    origin: corsOrigin,
+    origin: (origin, callback) => {
+      if (!origin || isOriginAllowed(origin)) {
+        callback(null, true);
+        return;
+      }
+      callback(new Error(`Origin not allowed by CORS: ${origin}`));
+    },
+    methods: ['GET', 'POST', 'OPTIONS'],
+    credentials: true,
   },
 });
 
