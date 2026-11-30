@@ -17,6 +17,12 @@ export function sanitizeState(
   return {
     ...room,
     communityCards: room.communityCards.map((card) => ({ ...card })),
+    nextRoundReady: room.nextRoundReady
+      ? {
+          ...room.nextRoundReady,
+          readyPlayerIds: [...room.nextRoundReady.readyPlayerIds],
+        }
+      : null,
     players: room.players.map((player) => {
       if (player.id === viewerPlayerId) {
         return {

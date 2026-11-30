@@ -4,6 +4,7 @@ export const MIN_PLAYERS = 2;
 export const MAX_PLAYERS = 6;
 
 export const TURN_TIMER_SECONDS = 25;
+export const NEXT_ROUND_TIMER_SECONDS = 10;
 
 export const SMALL_BLIND_COST = 5;
 export const BIG_BLIND_COST = 10;

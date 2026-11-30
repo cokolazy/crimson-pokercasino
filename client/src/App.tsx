@@ -1187,16 +1187,16 @@ export function App() {
   };
 
   const handleNextRoundOrClose = () => {
+    if (isLiveMode) {
+      socketApi.nextRound();
+      return;
+    }
     clearAiAuxTimers();
     setThinkingBotId(null);
     setVictoryFinisher(null);
     setClassCinematic(null);
     setCompletedCinematicFingerprint(null);
-    if (isLiveMode) {
-      socketApi.nextRound();
-    } else {
-      setAiSession((prev) => (prev ? startNextAiRound(prev) : prev));
-    }
+    setAiSession((prev) => (prev ? startNextAiRound(prev) : prev));
   };
 
   const currentEndPhaseFingerprint =
@@ -1438,6 +1438,8 @@ export function App() {
             : null
         }
         players={roomState.players}
+        localPlayerId={localPlayer.id}
+        nextRoundReady={isLiveMode ? (roomState.nextRoundReady ?? null) : null}
         skipIntro
         onClose={handleNextRoundOrClose}
       />

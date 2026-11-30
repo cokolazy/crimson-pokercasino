@@ -318,4 +318,110 @@ describe('Multiplayer RoomManager + ClassManager + sanitizeState', () => {
     manager.handleDisconnect('p2-rejoin');
     manager.handleDisconnect('p3-rejoin');
   });
+
+  it('requires all connected players to confirm next_round after showdown before advancing immediately', () => {
+    const manager = new RoomManager({ runoutStepDelayMs: 0, nextRoundTimeoutMs: 10_000 });
+    const room = manager.createRoom('p1', 'PcPlayer');
+    manager.joinRoom(room.roomCode, 'p2', 'MobilePlayer');
+    manager.startGame(room.roomCode, 'p1');
+
+    // Resolve round 1 via fold so both players remain alive at showdown
+    const firstActor = room.activeTurnPlayerId!;
+    manager.handlePlayerAction(room.roomCode, firstActor, {
+      roomCode: room.roomCode,
+      action: 'fold',
+    });
+
+    assert.equal(room.phase, 'showdown');
+    assert.equal(room.roundNumber, 1);
+    assert.ok(room.nextRoundReady !== null && room.nextRoundReady !== undefined);
+    assert.equal(room.nextRoundReady?.readyCount, 0);
+    assert.equal(room.nextRoundReady?.totalCount, 2);
+    assert.ok((room.nextRoundReady?.deadline ?? 0) > Date.now());
+
+    // First player clicks LANJUT RONDE -> stays in showdown, records 1/2
+    manager.startNextRound(room.roomCode, 'p1');
+    assert.equal(room.phase, 'showdown');
+    assert.equal(room.roundNumber, 1);
+    assert.equal(room.nextRoundReady?.readyCount, 1);
+    assert.equal(room.nextRoundReady?.totalCount, 2);
+    assert.deepEqual(room.nextRoundReady?.readyPlayerIds, ['p1']);
+
+    // Duplicate click by p1 is idempotent
+    manager.startNextRound(room.roomCode, 'p1');
+    assert.equal(room.phase, 'showdown');
+    assert.equal(room.nextRoundReady?.readyCount, 1);
+
+    // Second player clicks LANJUT RONDE -> advances immediately to round 2 and clears ready state
+    manager.startNextRound(room.roomCode, 'p2');
+    assert.equal(room.phase, 'preflop');
+    assert.equal(room.roundNumber, 2);
+    assert.equal(room.nextRoundReady, null);
+
+    manager.handleDisconnect('p1');
+    manager.handleDisconnect('p2');
+  });
+
+  it('auto-advances to the next round when the showdown fallback timer expires', async () => {
+    const manager = new RoomManager({ runoutStepDelayMs: 0, nextRoundTimeoutMs: 60 });
+    const room = manager.createRoom('p1', 'AutoHost');
+    manager.joinRoom(room.roomCode, 'p2', 'AutoGuest');
+    manager.startGame(room.roomCode, 'p1');
+
+    const firstActor = room.activeTurnPlayerId!;
+    manager.handlePlayerAction(room.roomCode, firstActor, {
+      roomCode: room.roomCode,
+      action: 'fold',
+    });
+
+    assert.equal(room.phase, 'showdown');
+    assert.equal(room.roundNumber, 1);
+
+    // Only p1 marks ready; wait for 60ms fallback timer to auto-advance
+    manager.startNextRound(room.roomCode, 'p1');
+    assert.equal(room.phase, 'showdown');
+
+    await new Promise((resolve) => setTimeout(resolve, 110));
+
+    assert.equal(room.phase, 'preflop');
+    assert.equal(room.roundNumber, 2);
+    assert.equal(room.nextRoundReady, null);
+
+    manager.handleDisconnect('p1');
+    manager.handleDisconnect('p2');
+  });
+
+  it('advances immediately from showdown if the only unready player disconnects', () => {
+    const manager = new RoomManager({ runoutStepDelayMs: 0, nextRoundTimeoutMs: 10_000 });
+    const room = manager.createRoom('p1', 'One');
+    manager.joinRoom(room.roomCode, 'p2', 'Two');
+    manager.joinRoom(room.roomCode, 'p3', 'Three');
+    manager.startGame(room.roomCode, 'p1');
+
+    // Fold two players to reach showdown with 3 alive players
+    for (let i = 0; i < 2; i++) {
+      const actor = room.activeTurnPlayerId!;
+      manager.handlePlayerAction(room.roomCode, actor, {
+        roomCode: room.roomCode,
+        action: 'fold',
+      });
+    }
+
+    assert.equal(room.phase, 'showdown');
+    assert.equal(room.nextRoundReady?.totalCount, 3);
+
+    manager.startNextRound(room.roomCode, 'p1');
+    manager.startNextRound(room.roomCode, 'p2');
+    assert.equal(room.phase, 'showdown');
+    assert.equal(room.nextRoundReady?.readyCount, 2);
+
+    // Unready player p3 disconnects -> remaining 2/2 are ready -> advances to round 2
+    manager.handleDisconnect('p3');
+    assert.equal(room.phase, 'preflop');
+    assert.equal(room.roundNumber, 2);
+    assert.equal(room.nextRoundReady, null);
+
+    manager.handleDisconnect('p1');
+    manager.handleDisconnect('p2');
+  });
 });

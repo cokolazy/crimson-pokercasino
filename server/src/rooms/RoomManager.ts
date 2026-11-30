@@ -2,6 +2,7 @@ import {
   BIG_BLIND_COST,
   MAX_PLAYERS,
   MIN_PLAYERS,
+  NEXT_ROUND_TIMER_SECONDS,
   SMALL_BLIND_COST,
   TURN_TIMER_SECONDS,
   type Card,
@@ -32,8 +33,10 @@ interface ManagedRoom {
   fullCommunityCards: Card[];
   actedThisStreet: Set<string>;
   peekGrants: Map<string, Set<string>>;
+  nextRoundReadyIds: Set<string>;
   turnTimer: ReturnType<typeof setTimeout> | null;
   runoutTimer: ReturnType<typeof setTimeout> | null;
+  nextRoundTimer: ReturnType<typeof setTimeout> | null;
 }
 
 export interface RoomManagerCallbacks {
@@ -42,6 +45,8 @@ export interface RoomManagerCallbacks {
   onRoundResolved?: (roomCode: string, result: CombatResult) => void;
   /** Delay antar street saat All-In auto-runout (default 850ms; 0 untuk eksekusi sinkron di unit test). */
   runoutStepDelayMs?: number;
+  /** Timeout cadangan otomatis setelah Showdown sebelum lanjut ronde (default 10_000ms). */
+  nextRoundTimeoutMs?: number;
 }
 
 export class RoomManager {
@@ -92,13 +97,85 @@ export class RoomManager {
     }
   }
 
+  private clearNextRoundTimer(managed: ManagedRoom): void {
+    if (managed.nextRoundTimer !== null) {
+      clearTimeout(managed.nextRoundTimer);
+      managed.nextRoundTimer = null;
+    }
+  }
+
   private clearAllTimers(managed: ManagedRoom): void {
     this.clearTurnTimer(managed);
     this.clearRunoutTimer(managed);
+    this.clearNextRoundTimer(managed);
   }
 
   private getRunoutStepDelayMs(): number {
     return this.callbacks.runoutStepDelayMs ?? DEFAULT_RUNOUT_STEP_DELAY_MS;
+  }
+
+  private getNextRoundTimeoutMs(): number {
+    return this.callbacks.nextRoundTimeoutMs ?? NEXT_ROUND_TIMER_SECONDS * 1000;
+  }
+
+  private getReadyEligiblePlayerIds(state: RoomState): string[] {
+    return state.players
+      .filter((p) => p.status !== 'disconnected')
+      .map((p) => p.id);
+  }
+
+  private syncNextRoundReadyState(managed: ManagedRoom): boolean {
+    const eligibleIds = this.getReadyEligiblePlayerIds(managed.state);
+    const eligibleSet = new Set(eligibleIds);
+    for (const id of managed.nextRoundReadyIds) {
+      if (!eligibleSet.has(id)) {
+        managed.nextRoundReadyIds.delete(id);
+      }
+    }
+
+    const readyPlayerIds = Array.from(managed.nextRoundReadyIds);
+    const existingDeadline =
+      managed.state.nextRoundReady?.deadline ?? Date.now() + this.getNextRoundTimeoutMs();
+
+    managed.state.nextRoundReady = {
+      readyPlayerIds,
+      readyCount: readyPlayerIds.length,
+      totalCount: eligibleIds.length,
+      deadline: existingDeadline,
+    };
+
+    return eligibleIds.length > 0 && readyPlayerIds.length >= eligibleIds.length;
+  }
+
+  private enterShowdownReadyPhase(managed: ManagedRoom): void {
+    this.clearNextRoundTimer(managed);
+    managed.nextRoundReadyIds.clear();
+
+    const eligibleIds = this.getReadyEligiblePlayerIds(managed.state);
+    const timeoutMs = Math.max(0, this.getNextRoundTimeoutMs());
+    const deadline = Date.now() + timeoutMs;
+
+    managed.state.nextRoundReady = {
+      readyPlayerIds: [],
+      readyCount: 0,
+      totalCount: eligibleIds.length,
+      deadline,
+    };
+
+    if (eligibleIds.length === 0) return;
+
+    const roomCode = managed.state.roomCode;
+    managed.nextRoundTimer = setTimeout(() => {
+      this.handleNextRoundTimeout(roomCode);
+    }, timeoutMs);
+  }
+
+  private handleNextRoundTimeout(roomCode: string): void {
+    const managed = this.rooms.get(roomCode);
+    if (!managed) return;
+    managed.nextRoundTimer = null;
+    if (managed.state.phase !== 'showdown') return;
+    this.beginNewRound(managed);
   }
 
   private emitStateChange(roomCode: string): void {
@@ -164,6 +241,7 @@ export class RoomManager {
       roundNumber: 0,
       lastCombatResult: null,
       isAllInRunout: false,
+      nextRoundReady: null,
     };
 
     this.rooms.set(roomCode, {
@@ -172,8 +250,10 @@ export class RoomManager {
       fullCommunityCards: [],
       actedThisStreet: new Set<string>(),
       peekGrants: new Map<string, Set<string>>(),
+      nextRoundReadyIds: new Set<string>(),
       turnTimer: null,
       runoutTimer: null,
+      nextRoundTimer: null,
     });
     this.playerRoomMap.set(hostId, roomCode);
     this.emitStateChange(roomCode);
@@ -211,6 +291,10 @@ export class RoomManager {
         managed.actedThisStreet.delete(oldId);
         managed.actedThisStreet.add(playerId);
       }
+      if (managed.nextRoundReadyIds.has(oldId)) {
+        managed.nextRoundReadyIds.delete(oldId);
+        managed.nextRoundReadyIds.add(playerId);
+      }
       const oldPeeks = managed.peekGrants.get(oldId);
       if (oldPeeks) {
         managed.peekGrants.delete(oldId);
@@ -221,6 +305,9 @@ export class RoomManager {
           targets.delete(oldId);
           targets.add(playerId);
         }
+      }
+      if (managed.state.phase === 'showdown' && managed.state.nextRoundReady) {
+        this.syncNextRoundReadyState(managed);
       }
       this.playerRoomMap.delete(oldId);
       this.playerRoomMap.set(playerId, code);
@@ -290,6 +377,7 @@ export class RoomManager {
 
     const wasActiveTurn = managed.state.activeTurnPlayerId === playerId;
     player.status = 'disconnected';
+    managed.nextRoundReadyIds.delete(playerId);
 
     if (managed.state.hostId === playerId) {
       const nextHost = managed.state.players.find((p) => p.status !== 'disconnected');
@@ -299,7 +387,18 @@ export class RoomManager {
     const connectedCount = managed.state.players.filter((p) => p.status !== 'disconnected').length;
     if (connectedCount === 0) {
       this.clearAllTimers(managed);
+      managed.nextRoundReadyIds.clear();
       this.rooms.delete(code);
+      return;
+    }
+
+    if (managed.state.phase === 'showdown') {
+      const allReady = this.syncNextRoundReadyState(managed);
+      if (allReady) {
+        this.beginNewRound(managed);
+        return;
+      }
+      this.emitStateChange(code);
       return;
     }
 
@@ -372,14 +471,28 @@ export class RoomManager {
       return this.startGame(roomCode, requesterId);
     }
 
-    this.beginNewRound(managed);
+    const player = managed.state.players.find((p) => p.id === requesterId);
+    if (!player || player.status === 'disconnected') {
+      throw new Error('Pemain tidak terhubung di room ini.');
+    }
+
+    managed.nextRoundReadyIds.add(requesterId);
+    const allReady = this.syncNextRoundReadyState(managed);
+    if (allReady) {
+      this.beginNewRound(managed);
+      return managed.state;
+    }
+
+    this.emitStateChange(managed.state.roomCode);
     return managed.state;
   }
 
   private beginNewRound(managed: ManagedRoom): void {
     this.clearAllTimers(managed);
+    managed.nextRoundReadyIds.clear();
     const { state } = managed;
     state.isAllInRunout = false;
+    state.nextRoundReady = null;
 
     // Efek awal ronde (burn tick + cooldown -1)
     if (state.roundNumber > 0) {
@@ -705,6 +818,7 @@ export class RoomManager {
       const result = resolveFoldVictory(winner, opponents, state.potEnergy);
       state.lastCombatResult = result;
       state.phase = 'showdown';
+      this.enterShowdownReadyPhase(managed);
       this.callbacks.onRoundResolved?.(state.roomCode, result);
     } else {
       state.phase = 'game_over';
@@ -754,6 +868,7 @@ export class RoomManager {
     const result = resolveShowdown(state.players, state.communityCards, state.potEnergy);
     state.lastCombatResult = result;
     state.phase = 'showdown';
+    this.enterShowdownReadyPhase(managed);
     this.callbacks.onRoundResolved?.(state.roomCode, result);
   }
 

@@ -1,5 +1,11 @@
 import { useEffect, useState } from 'react';
-import { CLASSES, type ClassId, type CombatResult, type PlayerState } from '@crimson-holdem/shared';
+import {
+  CLASSES,
+  type ClassId,
+  type CombatResult,
+  type NextRoundReadyState,
+  type PlayerState,
+} from '@crimson-holdem/shared';
 import { CLASS_VFX_ASSETS, soundManager } from '../../utils/soundManager';
 import { PlayerNameTag } from '../shared/PlayerNameTag';
 import { CLASS_VFX_THEMES } from './VictoryFinisher';
@@ -7,6 +13,8 @@ import { CLASS_VFX_THEMES } from './VictoryFinisher';
 interface ShowdownOverlayProps {
   result: CombatResult | null;
   players: PlayerState[];
+  localPlayerId?: string | null;
+  nextRoundReady?: NextRoundReadyState | null;
   skipIntro?: boolean;
   onClose: () => void;
 }
@@ -16,10 +24,13 @@ const FINISHER_REVEAL_DELAY_MS = 2000;
 export function ShowdownOverlay({
   result,
   players,
+  localPlayerId = null,
+  nextRoundReady = null,
   skipIntro = false,
   onClose,
 }: ShowdownOverlayProps) {
   const [showBreakdown, setShowBreakdown] = useState(skipIntro);
+  const [nextRoundSecondsLeft, setNextRoundSecondsLeft] = useState<number | null>(null);
 
   useEffect(() => {
     if (!result) {
@@ -37,7 +48,35 @@ export function ShowdownOverlay({
     return () => window.clearTimeout(timer);
   }, [result, skipIntro]);
 
+  useEffect(() => {
+    if (!result || !nextRoundReady) {
+      setNextRoundSecondsLeft(null);
+      return;
+    }
+
+    const updateRemaining = () => {
+      const remaining = Math.max(0, Math.ceil((nextRoundReady.deadline - Date.now()) / 1000));
+      setNextRoundSecondsLeft(remaining);
+    };
+
+    updateRemaining();
+    const timerId = window.setInterval(updateRemaining, 250);
+    return () => window.clearInterval(timerId);
+  }, [result, nextRoundReady]);
+
   if (!result) return null;
+
+  const isLocalReady = Boolean(
+    nextRoundReady && localPlayerId && nextRoundReady.readyPlayerIds.includes(localPlayerId)
+  );
+  const readySuffix = nextRoundReady
+    ? ` (${nextRoundReady.readyCount}/${nextRoundReady.totalCount} · ${nextRoundSecondsLeft ?? 0}s)`
+    : '';
+  const actionButtonLabel = nextRoundReady
+    ? isLocalReady
+      ? `MENUNGGU PEMAIN LAIN${readySuffix}`
+      : `LANJUT RONDE${readySuffix}`
+    : 'LANJUT RONDE';
 
   const winners = players.filter((p) => result.winnerIds.includes(p.id));
   const primaryWinner = winners[0];
@@ -98,7 +137,9 @@ export function ShowdownOverlay({
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/72 p-3"
-      onClick={onClose}
+      onClick={() => {
+        if (!isLocalReady) onClose();
+      }}
     >
       <div
         className="relative pixel-panel-active w-full max-w-lg max-h-[90dvh] overflow-y-auto p-4 sm:p-5 text-center animate-showdown-card-in"
@@ -271,16 +312,32 @@ export function ShowdownOverlay({
           })}
         </div>
 
-        <button
-          type="button"
-          onClick={() => {
-            soundManager.play('card_deal', { volume: 0.6, pitchJitter: 0.05 });
-            onClose();
-          }}
-          className="relative z-10 pixel-btn bg-[#C48A2B] px-6 py-2.5 font-pixel-title text-xs sm:text-sm text-[#FFFBEB] tracking-wider"
-        >
-          <span className="pixel-text-outline">LANJUT RONDE</span>
-        </button>
+        <div className="relative z-10 flex flex-col items-center gap-1.5 w-full">
+          <button
+            type="button"
+            disabled={isLocalReady}
+            aria-live="polite"
+            onClick={() => {
+              if (isLocalReady) return;
+              soundManager.play('card_deal', { volume: 0.6, pitchJitter: 0.05 });
+              onClose();
+            }}
+            className={`w-full sm:w-auto min-h-[44px] pixel-btn px-4 sm:px-6 py-2.5 font-pixel-title text-[10px] sm:text-xs leading-snug text-center tracking-wider transition-colors ${
+              isLocalReady
+                ? 'bg-[#1D3B2C] border-[#4ADE80] text-[#DCFCE7] cursor-default opacity-95'
+                : 'bg-[#C48A2B] text-[#FFFBEB]'
+            }`}
+          >
+            <span className="pixel-text-outline">{actionButtonLabel}</span>
+          </button>
+          {nextRoundReady && (
+            <p className="font-pixel-ui text-[9px] sm:text-[10px] text-[#94A3B8] leading-snug">
+              {isLocalReady
+                ? 'Siap tercatat — ronde lanjut otomatis saat semua siap atau timer habis.'
+                : 'Semua pemain perlu konfirmasi atau ronde lanjut otomatis saat timer habis.'}
+            </p>
+          )}
+        </div>
       </div>
     </div>
   );

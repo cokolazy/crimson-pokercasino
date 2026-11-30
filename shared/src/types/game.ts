@@ -43,6 +43,13 @@ export interface CombatResult {
   eliminatedIds: string[];
 }
 
+export interface NextRoundReadyState {
+  readyPlayerIds: string[];
+  readyCount: number;
+  totalCount: number;
+  deadline: number;
+}
+
 export interface RoomState {
   roomCode: string;
   hostId: string;
@@ -57,4 +64,5 @@ export interface RoomState {
   roundNumber: number;
   lastCombatResult: CombatResult | null;
   isAllInRunout?: boolean;
+  nextRoundReady?: NextRoundReadyState | null;
 }
